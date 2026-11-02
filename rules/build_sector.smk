@@ -1399,11 +1399,11 @@ def input_transport_traffic_data(w) -> dict[str, str]:
 
 rule build_transport_demand:
     input:
+        unpack(input_transport_traffic_data),
         network=resources("networks/clustered.nc"),
         clustered_pop_layout=resources("pop_layout.csv"),
         pop_weighted_energy_totals=resources("pop_weighted_energy_totals.csv"),
         transport_data_raw=resources("transport_data_raw.csv"),
-        unpack(input_transport_traffic_data),
         temp_air_total=resources("temp_air_total.nc"),
     output:
         transport_demand=resources("transport_demand.csv"),
