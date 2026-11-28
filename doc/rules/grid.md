@@ -16,7 +16,7 @@ model run. The simplification and clustering steps are described in
 
 ## Transmission projects and line rating
 
-{{ rules("build_transmission_projects", "build_line_rating", "add_transmission_projects_and_dlr") }}
+{{ rules("build_transmission_projects", "build_line_rating", "build_jao_line_parameters", "add_transmission_projects_and_dlr") }}
 
 ## Simplification and clustering
 

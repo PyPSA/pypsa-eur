@@ -205,6 +205,10 @@ class DataConfig(BaseModel):
         default_factory=lambda: _DataSourceConfig(source="primary"),
         description="Instrat CO2 prices data source configuration.",
     )
+    jao_static_grid_model: _DataSourceConfig = Field(
+        default_factory=lambda: _DataSourceConfig(source="primary"),
+        description="JAO Core static grid model data source configuration. Only the primary source exists, as redistribution is not permitted.",
+    )
     co2_removal_data: _DataSourceConfig = Field(
         default_factory=lambda: _DataSourceConfig(source="primary"),
         description="Carbon dioxide removal (CO2-removal) dataset: afforestation, perennialisation and unsustainable biomass inputs.",

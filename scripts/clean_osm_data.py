@@ -343,7 +343,7 @@ def _split_cells(df: pd.DataFrame, cols: Sequence[str] = ("voltage",)) -> pd.Dat
 
     # Split cells and create new rows
     x = df.assign(**{col: df[col].str.split(";") for col in cols})
-    x = x.explode(cols, ignore_index=True)
+    x = x.explode(list(cols), ignore_index=True)
 
     # Count the number of splits associated with each original ID
     num_splits = x.groupby("id").size().to_dict()
@@ -1361,6 +1361,33 @@ def _finalise_links(df_links: pd.DataFrame) -> pd.DataFrame:
     return df_links
 
 
+def _import_substation_names(path_substations: dict[str, list[str]]) -> pd.Series:
+    """
+    Import the names of substations, indexed by OSM id (e.g. 'way/123').
+
+    Args:
+        path_substations (dict): A dictionary containing input paths for
+        substations.
+
+    Returns:
+        pd.Series: Substation names, with alternative names after a semicolon.
+    """
+    names = {}
+    for key, paths in path_substations.items():
+        kind = "way" if key == "substations_way" else "relation"
+        for path in paths:
+            if os.path.getsize(path) <= 400:  # unpopulated OSM json
+                continue
+            with open(path) as f:
+                elements = json.load(f)["elements"]
+            for el in elements:
+                tags = el.get("tags", {})
+                values = [tags[k] for k in ["name", "alt_name"] if tags.get(k)]
+                if values:
+                    names[f"{kind}/{el['id']}"] = ";".join(values)
+    return pd.Series(names, name="name").rename_axis("id")
+
+
 def _import_substations(path_substations):
     """
     Import substations from the given input paths. This function imports both
@@ -2104,6 +2131,9 @@ if __name__ == "__main__":
     )
     logger.info(f"Exporting clean substations to {output_substations}")
     gdf_substations.to_file(output_substations, driver="GeoJSON")
+    _import_substation_names(path_substations).to_csv(
+        snakemake.output["substation_names"]
+    )
     logger.info("Exporting clean DC switching stations with polygon shapes.")
     gdf_dc_switching_polygon.drop(columns=["geometry"]).to_file(
         snakemake.output["dc_switching_polygon"], driver="GeoJSON"

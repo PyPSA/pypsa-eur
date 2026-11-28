@@ -40,6 +40,7 @@ from scripts._helpers import configure_logging, set_scenario_config
 from scripts.cluster_network import (
     busmap_for_admin_regions,
     cluster_regions,
+    line_strategies_for,
     sanitize_busmap,
 )
 
@@ -54,7 +55,7 @@ def simplify_network_to_380(
 
     The function preserves the transmission capacity for each line while
     updating its voltage level, line type and number of parallel bundles
-    (num_parallel).
+    (num_parallel). Lines without a line type keep their per-unit impedances.
 
     Transformers are removed and connected components are moved from
     their starting bus to their ending bus. The corresponding starting
@@ -62,9 +63,16 @@ def simplify_network_to_380(
     """
     logger.info("Mapping all network lines onto a single 380kV layer")
 
+    untyped = n.lines.type == ""
+    factor = (380.0 / n.lines.bus0.map(n.buses.v_nom))[untyped] ** 2
+    n.lines.loc[untyped, ["r", "x"]] = n.lines.loc[untyped, ["r", "x"]].mul(
+        factor, axis=0
+    )
+    n.lines.loc[untyped, "b"] /= factor
+
     n.buses["v_nom"] = 380.0
 
-    n.lines["type"] = linetype_380
+    n.lines.loc[~untyped, "type"] = linetype_380
     n.lines["v_nom"] = 380
     n.lines["i_nom"] = n.line_types.i_nom[linetype_380]
     n.lines["num_parallel"] = n.lines.eval("s_nom / (sqrt(3) * v_nom * i_nom)")
@@ -314,7 +322,7 @@ def aggregate_to_substations(
     busmap = n.buses.index.to_series()
     busmap.loc[no_substation_i] = dist.where(country_mask, np.inf).idxmin(0)
 
-    line_strategies = aggregation_strategies.get("lines", {})
+    line_strategies = line_strategies_for(n, aggregation_strategies.get("lines", {}))
 
     bus_strategies = aggregation_strategies.get("buses", {})
     bus_strategies.setdefault("substation_lv", lambda x: bool(x.sum()))
@@ -474,6 +482,7 @@ if __name__ == "__main__":
     remove = [
         "symbol",
         "tags",
+        "osm_name",
         "under_construction",
         "onshore_bus",
         "geometry",

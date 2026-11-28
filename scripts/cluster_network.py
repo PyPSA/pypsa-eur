@@ -369,6 +369,21 @@ def busmap_for_n_clusters(
     )
 
 
+def line_strategies_for(n: pypsa.Network, line_strategies: dict) -> dict:
+    """
+    Allow lines with and without line type to be aggregated together.
+
+    Lines without type (e.g. with JAO impedances) carry their own impedances.
+    Aggregated lines of mixed types lose their type, so their impedances are
+    aggregated from up-to-date impedances of all member lines.
+    """
+    if not (n.lines.type == "").any():
+        return line_strategies
+    n.calculate_dependent_values()
+    common_type = lambda s: s.iat[0] if (s == s.iat[0]).all() else ""  # noqa: E731
+    return {"type": common_type, **line_strategies}
+
+
 def clustering_for_n_clusters(
     n: pypsa.Network,
     busmap: pd.Series,
@@ -377,7 +392,9 @@ def clustering_for_n_clusters(
     if aggregation_strategies is None:
         aggregation_strategies = {}
 
-    line_strategies = dict(aggregation_strategies.get("lines", {}))
+    line_strategies = line_strategies_for(
+        n, dict(aggregation_strategies.get("lines", {}))
+    )
 
     bus_strategies = dict(aggregation_strategies.get("buses", {}))
     bus_strategies.setdefault("substation_lv", lambda x: bool(x.sum()))

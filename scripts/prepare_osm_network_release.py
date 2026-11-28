@@ -44,6 +44,7 @@ BUSES_COLUMNS = [
     "symbol",
     "under_construction",
     "tags",
+    "osm_name",
     "x",
     "y",
     "country",

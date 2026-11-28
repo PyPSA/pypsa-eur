@@ -578,10 +578,37 @@ rule build_transmission_projects:
         scripts("build_transmission_projects.py")
 
 
-rule add_transmission_projects_and_dlr:
-    """Adds transmission projects and dynamic line ratings to the base network."""
+rule build_jao_line_parameters:
+    """Matches JAO static grid model lines to base network lines and derives impedances and ratings."""
     input:
         network=resources("networks/base.nc"),
+        xlsx=rules.retrieve_jao_static_grid_model.output["xlsx"],
+        html=rules.retrieve_jao_static_grid_model.output["html"],
+    output:
+        lines=resources("jao/line_parameters.csv"),
+        matches=resources("jao/matches.csv"),
+    log:
+        logs("build_jao_line_parameters.log"),
+    benchmark:
+        benchmarks("build_jao_line_parameters")
+    threads: 1
+    resources:
+        mem_mb=4000,
+    params:
+        jao=config_provider("lines", "jao"),
+    script:
+        scripts("build_jao_line_parameters.py")
+
+
+rule add_transmission_projects_and_dlr:
+    """Adds JAO line parameters, transmission projects and dynamic line ratings to the base network."""
+    input:
+        network=resources("networks/base.nc"),
+        jao_lines=lambda w: (
+            resources("jao/line_parameters.csv")
+            if config_provider("lines", "jao", "enable")(w)
+            else []
+        ),
         dlr=lambda w: (
             resources("dlr.nc")
             if config_provider("lines", "dynamic_line_rating", "activate")(w)
@@ -609,6 +636,7 @@ rule add_transmission_projects_and_dlr:
         mem_mb=8000,
     params:
         transmission_projects=config_provider("transmission_projects"),
+        jao=config_provider("lines", "jao"),
         dlr=config_provider("lines", "dynamic_line_rating"),
         s_max_pu=config_provider("lines", "s_max_pu"),
     script:
@@ -900,6 +928,7 @@ rule clean_osm_data:
         converters_polygon=resources(f"osm/clean/converters_polygon.geojson"),
         lines=resources(f"osm/clean/lines.geojson"),
         links=resources(f"osm/clean/links.geojson"),
+        substation_names=resources(f"osm/clean/substation_names.csv"),
     log:
         logs("clean_osm_data.log"),
     benchmark:
@@ -923,6 +952,7 @@ rule build_osm_network:
         converters_polygon=resources(f"osm/clean/converters_polygon.geojson"),
         lines=resources(f"osm/clean/lines.geojson"),
         links=resources(f"osm/clean/links.geojson"),
+        substation_names=resources(f"osm/clean/substation_names.csv"),
         country_shapes=resources("country_shapes.geojson"),
     output:
         lines=resources(f"osm/build/lines.csv"),

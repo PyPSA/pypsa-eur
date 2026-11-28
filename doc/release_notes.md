@@ -5,6 +5,10 @@
 
 <!-- Upcoming Release -->
 <!-- ================= -->
+* Added the option to replace impedances and ratings of lines matched to the [JAO Core static grid model](https://www.jao.eu/static-grid-model). Lines are located with the map published with each release and with substation names. JAO can add circuits to a line but never removes them. Enable with `lines: jao: enable`.
+
+* Building the OSM network from raw data (`data: osm: source: build`) now keeps substation names as bus attribute `osm_name`.
+
 * Fix: With `conventional: dynamic_fuel_price: true`, snapshots that do not start on the first of a month now get the fuel price of their month. Before, gas, coal and oil plants had no marginal cost until the next month started ([#2466](https://github.com/PyPSA/pypsa-eur/pull/2466)).
 
 ## PyPSA-Eur v2026.11.1 (27th November 2026)

@@ -1931,6 +1931,11 @@ if __name__ == "__main__":
         )
     )
 
+    names = pd.read_csv(snakemake.input["substation_names"], index_col=0).name
+    buses["osm_name"] = buses.tags.str.split(";").map(
+        lambda ids: ";".join(names.reindex(ids).dropna().unique())
+    )
+
     # Export to csv for base_network
     buses.to_csv(snakemake.output["substations"], quotechar="'")
     lines.to_csv(snakemake.output["lines"], quotechar="'")
