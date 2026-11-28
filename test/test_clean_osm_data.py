@@ -18,6 +18,7 @@ from scripts.clean_osm_data import (
     _clean_rating,
     _clean_voltage,
     _clean_wires,
+    _split_cells,
 )
 
 # Raw OSM tags arrive as object columns (from JSON) or as pandas' default
@@ -86,3 +87,11 @@ def test_clean_date(dtype):
     assert result.iloc[0] == pd.Timestamp("2020-01-01")
     assert result.iloc[1] == pd.Timestamp("2019-01-01")
     assert result.iloc[2:].isna().all()
+
+
+@pytest.mark.parametrize("dtype", DTYPES)
+def test_split_cells_default_column(dtype):
+    df = pd.DataFrame({"id": ["way/1"], "voltage": _series(["220000;380000"], dtype)})
+    result = _split_cells(df)
+    assert result.voltage.tolist() == ["220000", "380000"]
+    assert result.id.tolist() == ["way/1-1", "way/1-2"]
