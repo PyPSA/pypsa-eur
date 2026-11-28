@@ -1232,6 +1232,26 @@
             }
           }
         },
+        "jao_static_grid_model": {
+          "description": "Configuration for a single data source.",
+          "properties": {
+            "source": {
+              "default": "archive",
+              "description": "Source of the data. 'archive' retrieves pre-built data, 'primary' retrieves from primary source.",
+              "enum": [
+                "archive",
+                "primary",
+                "build"
+              ],
+              "type": "string"
+            },
+            "version": {
+              "default": "latest",
+              "description": "Version of the data to use. Uses the specific 'version' for the selected 'source' or the dataset tagged 'latest' for this source.",
+              "type": "string"
+            }
+          }
+        },
         "co2_removal_data": {
           "description": "Configuration for a single data source.",
           "properties": {
@@ -3144,6 +3164,41 @@
               ],
               "default": false,
               "description": "Maximum line rating relative to nominal capacity without DLR, e.g. 1.3 or 'false' to disable."
+            }
+          }
+        },
+        "jao": {
+          "description": "Configuration for `lines.jao` settings.",
+          "properties": {
+            "enable": {
+              "default": false,
+              "description": "Whether to replace parameters of lines matched to the JAO Core static grid model (https://www.jao.eu/static-grid-model). Requires the primary data source; JAO does not permit redistribution.",
+              "type": "boolean"
+            },
+            "attributes": {
+              "description": "Line attributes to replace with JAO values. Matched lines lose their standard line type. Where JAO lists more circuits than the network, the number of circuits is raised; where it lists fewer, the remaining circuits keep their estimated parameters.",
+              "items": {
+                "enum": [
+                  "s_nom",
+                  "x",
+                  "r",
+                  "b"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "max_distance": {
+              "default": 10.0,
+              "description": "Maximum distance (km) between a JAO line end and a network bus. Buses whose OSM name contains the JAO substation name are considered up to three times this distance.",
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "length_tolerance": {
+              "default": 0.5,
+              "description": "Maximum relative deviation between the JAO line length and the length of the matched path in the network.",
+              "exclusiveMinimum": 0,
+              "type": "number"
             }
           }
         }
@@ -8927,6 +8982,41 @@
         }
       }
     },
+    "_JaoConfig": {
+      "description": "Configuration for `lines.jao` settings.",
+      "properties": {
+        "enable": {
+          "default": false,
+          "description": "Whether to replace parameters of lines matched to the JAO Core static grid model (https://www.jao.eu/static-grid-model). Requires the primary data source; JAO does not permit redistribution.",
+          "type": "boolean"
+        },
+        "attributes": {
+          "description": "Line attributes to replace with JAO values. Matched lines lose their standard line type. Where JAO lists more circuits than the network, the number of circuits is raised; where it lists fewer, the remaining circuits keep their estimated parameters.",
+          "items": {
+            "enum": [
+              "s_nom",
+              "x",
+              "r",
+              "b"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "max_distance": {
+          "default": 10.0,
+          "description": "Maximum distance (km) between a JAO line end and a network bus. Buses whose OSM name contains the JAO substation name are considered up to three times this distance.",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "length_tolerance": {
+          "default": 0.5,
+          "description": "Maximum relative deviation between the JAO line length and the length of the matched path in the network.",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      }
+    },
     "_LimitMaxGrowthConfig": {
       "description": "Configuration for `sector.limit_max_growth` settings.",
       "properties": {
@@ -12748,6 +12838,41 @@
               "description": "Maximum line rating relative to nominal capacity without DLR, e.g. 1.3 or 'false' to disable."
             }
           }
+        },
+        "jao": {
+          "description": "Configuration for `lines.jao` settings.",
+          "properties": {
+            "enable": {
+              "default": false,
+              "description": "Whether to replace parameters of lines matched to the JAO Core static grid model (https://www.jao.eu/static-grid-model). Requires the primary data source; JAO does not permit redistribution.",
+              "type": "boolean"
+            },
+            "attributes": {
+              "description": "Line attributes to replace with JAO values. Matched lines lose their standard line type. Where JAO lists more circuits than the network, the number of circuits is raised; where it lists fewer, the remaining circuits keep their estimated parameters.",
+              "items": {
+                "enum": [
+                  "s_nom",
+                  "x",
+                  "r",
+                  "b"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "max_distance": {
+              "default": 10.0,
+              "description": "Maximum distance (km) between a JAO line end and a network bus. Buses whose OSM name contains the JAO substation name are considered up to three times this distance.",
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "length_tolerance": {
+              "default": 0.5,
+              "description": "Maximum relative deviation between the JAO line length and the length of the matched path in the network.",
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          }
         }
       }
     },
@@ -15896,6 +16021,26 @@
           }
         },
         "instrat_co2_prices": {
+          "description": "Configuration for a single data source.",
+          "properties": {
+            "source": {
+              "default": "archive",
+              "description": "Source of the data. 'archive' retrieves pre-built data, 'primary' retrieves from primary source.",
+              "enum": [
+                "archive",
+                "primary",
+                "build"
+              ],
+              "type": "string"
+            },
+            "version": {
+              "default": "latest",
+              "description": "Version of the data to use. Uses the specific 'version' for the selected 'source' or the dataset tagged 'latest' for this source.",
+              "type": "string"
+            }
+          }
+        },
+        "jao_static_grid_model": {
           "description": "Configuration for a single data source.",
           "properties": {
             "source": {

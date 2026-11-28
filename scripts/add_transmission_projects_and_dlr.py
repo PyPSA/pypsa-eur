@@ -2,11 +2,12 @@
 #
 # SPDX-License-Identifier: MIT
 """
-Adds planned transmission projects and dynamic line rating to the base network.
+Adds JAO line parameters, planned transmission projects and dynamic line rating to the base network.
 
-Transmission projects arrive as tables of new buses, lines and links and of
-adjustments to existing lines and links, which are added to or applied on the
-network. If dynamic line rating is active, the precomputed line rating time
+If enabled, impedances and ratings of lines matched to the JAO Core static grid
+model replace the estimates from standard line types. Transmission projects
+arrive as tables of new buses, lines and links and of adjustments to existing
+lines and links, which are added to or applied on the network. If dynamic line rating is active, the precomputed line rating time
 series is converted into a per-unit capacity `s_max_pu` for each overhead line,
 scaled by a correction factor and optionally capped by a maximum voltage angle
 difference across the line and a maximum line rating. The result is the extended
@@ -51,6 +52,22 @@ def attach_transmission_projects(
             n.links.update(df)
 
 
+def attach_jao_line_parameters(
+    n: pypsa.Network, fn: str, attributes: list[str]
+) -> None:
+    """
+    Replace attributes and numbers of circuits of lines matched to the JAO static grid model.
+
+    Matched lines lose their line type. Their impedances are first derived from
+    the type, so that impedances not replaced keep their values.
+    """
+    df = pd.read_csv(fn, index_col=0)
+    logger.info(f"Replacing {attributes} of {len(df)} lines with JAO values.")
+    n.calculate_dependent_values()
+    n.lines.loc[df.index, "type"] = ""
+    n.lines.update(df[["num_parallel", *attributes]])
+
+
 def attach_line_rating(
     n: pypsa.Network,
     rating: pd.DataFrame,
@@ -63,11 +80,9 @@ def attach_line_rating(
     # TODO: Only considers overhead lines
     n.lines_t.s_max_pu = (rating / n.lines.s_nom[rating.columns]) * correction_factor
     if max_voltage_difference:
-        x_pu = (
-            n.lines.type.map(n.line_types["x_per_length"])
-            * n.lines.length
-            / (n.lines.v_nom**2)
-        )
+        x_per_line = n.lines.type.map(n.line_types["x_per_length"]) * n.lines.length
+        x_per_line = x_per_line.fillna(n.lines.x * n.lines.num_parallel)
+        x_pu = x_per_line / n.lines.v_nom**2
         # need to clip here as cap values might be below 1
         # -> would mean the line cannot be operated at actual given pessimistic ampacity
         s_max_pu_cap = (
@@ -92,6 +107,11 @@ if __name__ == "__main__":
     params = snakemake.params
 
     n = pypsa.Network(snakemake.input.network)
+
+    if params["jao"]["enable"]:
+        attach_jao_line_parameters(
+            n, snakemake.input.jao_lines, params["jao"]["attributes"]
+        )
 
     if params["transmission_projects"]["enable"]:
         attach_transmission_projects(n, snakemake.input.transmission_projects)

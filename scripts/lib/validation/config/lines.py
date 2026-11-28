@@ -8,7 +8,7 @@ Lines configuration.
 See docs in https://pypsa-eur.readthedocs.io/en/latest/configuration/#lines_cf
 """
 
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -37,6 +37,32 @@ class _DynamicLineRatingConfig(ConfigModel):
     max_line_rating: float | Literal[False] = Field(
         False,
         description="Maximum line rating relative to nominal capacity without DLR, e.g. 1.3 or 'false' to disable.",
+    )
+
+
+JaoAttribute = Literal["s_nom", "x", "r", "b"]
+
+
+class _JaoConfig(ConfigModel):
+    """Configuration for `lines.jao` settings."""
+
+    enable: bool = Field(
+        False,
+        description="Whether to replace parameters of lines matched to the JAO Core static grid model (https://www.jao.eu/static-grid-model). Requires the primary data source; JAO does not permit redistribution.",
+    )
+    attributes: list[JaoAttribute] = Field(
+        default_factory=lambda: list(get_args(JaoAttribute)),
+        description="Line attributes to replace with JAO values. Matched lines lose their standard line type. Where JAO lists more circuits than the network, the number of circuits is raised; where it lists fewer, the remaining circuits keep their estimated parameters.",
+    )
+    max_distance: float = Field(
+        10.0,
+        description="Maximum distance (km) between a JAO line end and a network bus. Buses whose OSM name contains the JAO substation name are considered up to three times this distance.",
+        gt=0,
+    )
+    length_tolerance: float = Field(
+        0.5,
+        description="Maximum relative deviation between the JAO line length and the length of the matched path in the network.",
+        gt=0,
     )
 
 
@@ -88,6 +114,10 @@ class LinesConfig(BaseModel):
     dynamic_line_rating: _DynamicLineRatingConfig = Field(
         default_factory=_DynamicLineRatingConfig,
         description="Configuration for dynamic line rating.",
+    )
+    jao: _JaoConfig = Field(
+        default_factory=_JaoConfig,
+        description="Configuration for line parameters from the JAO Core static grid model.",
     )
 
     @field_validator("types")

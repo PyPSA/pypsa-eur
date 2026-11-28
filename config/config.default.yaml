@@ -493,6 +493,15 @@ lines:
     correction_factor: 0.95
     max_voltage_difference: false
     max_line_rating: false
+  jao:
+    enable: false
+    attributes:
+    - s_nom
+    - x
+    - r
+    - b
+    max_distance: 10.0
+    length_tolerance: 0.5
 
 # docs in https://pypsa-eur.readthedocs.io/en/latest/configuration/#links_cf
 links:
@@ -1529,6 +1538,9 @@ data:
     source: archive
     version: latest
   instrat_co2_prices:
+    source: primary
+    version: latest
+  jao_static_grid_model:
     source: primary
     version: latest
   co2_removal_data:

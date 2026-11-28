@@ -60,6 +60,7 @@ file in the repository root, which is loaded automatically and ignored by git.
 - `retrieve_seawater_temperature` and `retrieve_hera_data` download one file per snapshot year. The `archive` source only holds the year 2013. For other years, set the `primary` source.
 - `retrieve_bidding_zones_entsoepy` and `retrieve_bidding_zones_electricitymaps` download bidding zone shapes via the [entsoe-py](https://github.com/EnergieID/entsoe-py) package and from [Electricity Maps](https://github.com/electricitymaps/electricitymaps-contrib). They are combined by [build_bidding_zones][].
 - `retrieve_co2_removal_data` downloads the [CO2-removal dataset](https://doi.org/10.5281/zenodo.23954311) and unpacks the afforestation rates and the upstream emission factors of unsustainable bioliquids. Only needed with `sector: afforestation` or `sector: unsustainable_biomass_upstream_emissions`.
+- `retrieve_jao_static_grid_model` downloads the [JAO Core static grid model](https://www.jao.eu/static-grid-model) and extracts the line table and the line map, also from nested archives. JAO does not permit redistribution, so only the `primary` source exists. Only needed with `lines: jao: enable:`.
 - `retrieve_costs` downloads techno-economic assumptions from the [technology-data repository](https://github.com/pypsa/technology-data) as `data/costs/{source}/{version}/costs_{horizon}.csv`. The cost year can be fixed with `costs: year:` (see [costs](../configuration.md#costs_cf)).
 
 ## Electricity demand data {#demand}

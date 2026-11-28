@@ -1162,6 +1162,43 @@ if (WDPA_MARINE_DATASET := dataset_version("wdpa_marine"))["source"] in [
                 shell("ogr2ogr -f gpkg -update -append {output.gpkg} {layer_path}")
 
 
+if (JAO_STATIC_GRID_MODEL_DATASET := dataset_version("jao_static_grid_model"))[
+    "source"
+] in ["primary"]:
+
+    rule retrieve_jao_static_grid_model:
+        """Downloads the JAO Core static grid model and extracts its line table and line map."""
+        input:
+            zip=storage(JAO_STATIC_GRID_MODEL_DATASET["url"]),
+        output:
+            xlsx=f"{JAO_STATIC_GRID_MODEL_DATASET['folder']}/static_grid_model.xlsx",
+            html=f"{JAO_STATIC_GRID_MODEL_DATASET['folder']}/static_grid_model_map.html",
+        log:
+            "logs/retrieve_jao_static_grid_model.log",
+        retries: 2
+        run:
+            from io import BytesIO
+
+            def members(z):
+                """Yield all files in a zip archive, descending into nested archives."""
+                for m in z.namelist():
+                    if m.startswith("__MACOSX"):
+                        continue
+                    if m.endswith(".zip"):
+                        yield from members(ZipFile(BytesIO(z.read(m))))
+                    else:
+                        yield z, m
+
+            found = {
+                Path(m).suffix: (z, m)
+                for z, m in members(ZipFile(input.zip))
+                if m.endswith((".xlsx", ".html"))
+            }
+            for suffix, path in [(".xlsx", output.xlsx), (".html", output.html)]:
+                z, m = found[suffix]
+                Path(path).write_bytes(z.read(m))
+
+
 if (INSTRAT_CO2_PRICES_DATASET := dataset_version("instrat_co2_prices"))["source"] in [
     "primary",
 ]:
