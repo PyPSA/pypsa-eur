@@ -505,56 +505,46 @@ def attach_wind_and_solar(
             ds = ds.stack(bus_bin=["bus", "bin"])
 
             supcar = car.split("-", 2)[0]
-            # if supcar == {"offwind", "wave", "offsolar"}:
-            #     distance = ds["average_distance"].to_pandas()
-            #     distance.index = distance.index.map(flatten)
-            #     submarine_cost = costs.at[car + "-connection-submarine", "capital_cost"]
-            #     underground_cost = costs.at[
-            #         car + "-connection-underground", "capital_cost"
-            #     ]
-            #     connection_cost = line_length_factor * (
-            #         distance * submarine_cost + landfall_length * underground_cost
-            #     )
-
-            #     # Take 'offwind-float' capital cost for 'float', and 'offwind' capital cost for the rest ('ac' and 'dc')
-            #     midcar = car.split("-", 2)[1]
-            #     if supcar == "offwind" and midcar != "float":
-            #         capital_cost = (
-            #             costs.at["offwind", "capital_cost"]
-            #             + costs.at[car + "-station", "capital_cost"]
-            #             + connection_cost
-            #         )
-            #     else:
-            #         capital_cost = (
-            #             costs.at[car, "capital_cost"]
-            #             + costs.at[car + "-station", "capital_cost"]
-            #             + connection_cost
-            #         )
-            if supcar == "offwind":
+            cost_carrier = {
+                "offwind": "offwind",
+                "wave": car,
+                "tidal": car,
+                "offsolar": car,
+            }
+            cost_car = cost_carrier.get(supcar, supcar)
+            
+            if supcar in ["offwind", "wave", "tidal", "offsolar"]:
                 distance = ds["average_distance"].to_pandas()
                 distance.index = distance.index.map(flatten)
+
                 submarine_cost = costs.at[car + "-connection-submarine", "capital_cost"]
-                underground_cost = costs.at[
-                    car + "-connection-underground", "capital_cost"
-                ]
+                underground_cost = costs.at[car + "-connection-underground", "capital_cost"]
+
                 connection_cost = line_length_factor * (
                     distance * submarine_cost + landfall_length * underground_cost
                 )
 
-                # Take 'offwind-float' capital cost for 'float', and 'offwind' capital cost for the rest ('ac' and 'dc')
                 midcar = car.split("-", 2)[1]
-                if midcar == "float":
+
+                if supcar == "offwind" and midcar == "float":
                     capital_cost = (
                         costs.at[car, "capital_cost"]
                         + costs.at[car + "-station", "capital_cost"]
                         + connection_cost
                     )
-                else:
+                elif supcar == "offwind":
                     capital_cost = (
                         costs.at["offwind", "capital_cost"]
                         + costs.at[car + "-station", "capital_cost"]
                         + connection_cost
                     )
+                else:
+                    capital_cost = (
+                        costs.at[car, "capital_cost"]
+                        + costs.at[car + "-station", "capital_cost"]
+                        + connection_cost
+                    )
+
                 logger.info(
                     f"Added connection cost of {connection_cost.min():0.0f}-{connection_cost.max():0.0f} Eur/MW/a to {car}"
                 )
@@ -579,11 +569,11 @@ def attach_wind_and_solar(
                 carrier=car,
                 p_nom_extendable=car in extendable_carriers["Generator"],
                 p_nom_max=p_nom_max,
-                marginal_cost=costs.at[supcar, "marginal_cost"],
+                marginal_cost=costs.at[cost_car, "marginal_cost"],
                 capital_cost=capital_cost,
-                efficiency=costs.at[supcar, "efficiency"],
+                efficiency=costs.at[cost_car, "efficiency"],
                 p_max_pu=p_max_pu,
-                lifetime=costs.at[supcar, "lifetime"],
+                lifetime=costs.at[cost_car, "lifetime"],
             )
 
 

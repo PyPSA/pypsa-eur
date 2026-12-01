@@ -21,7 +21,7 @@ remote:
 # docs in https://pypsa-eur.readthedocs.io/en/latest/configuration/#run_cf
 run:
   prefix: ""
-  name: "test-wave-era5"
+  name: "test-default_config-myopic"
   scenarios:
     enable: false
     file: config/scenarios.yaml
@@ -33,10 +33,12 @@ run:
   default_target_rule: all
 
 # docs in https://pypsa-eur.readthedocs.io/en/latest/configuration/#foresight_cf
-foresight: overnight
+foresight: myopic
 
 # docs in https://pypsa-eur.readthedocs.io/en/latest/configuration/#planning_horizons_cf
 planning_horizons:
+- 2030
+- 2040
 - 2050
 
 # docs in https://pypsa-eur.readthedocs.io/en/latest/configuration/#countries_cf
@@ -44,7 +46,7 @@ countries:
 # - AL
 # - AT
 # - BA
-# - BE
+- BE
 # - BG
 # - CH
 # - CZ
@@ -61,7 +63,7 @@ countries:
 # - IE
 # - IT
 # - LT
-# - LU
+- LU
 # - LV
 # - ME
 # - MK
@@ -134,10 +136,11 @@ electricity:
     - "solar-hsat"
     - onwind
     - "offwind-ac"
-    - "offwind-dc"
+    # - "offwind-dc"
     - "offwind-float"
-    - OCGT
-    - CCGT
+    - "wave-shallow"
+    - "wave-nearshore"
+    - "wave-farshore"
     StorageUnit:
     - battery 
     - H2
@@ -171,6 +174,9 @@ electricity:
   - "offwind-ac"
   - "offwind-dc"
   - "offwind-float"
+  - "wave-shallow"
+  - "wave-nearshore"
+  - "wave-farshore"
   - hydro
   estimate_renewable_capacities:
     enable: true
@@ -222,7 +228,7 @@ atlite:
 # docs in https://pypsa-eur.readthedocs.io/en/latest/configuration/#renewable_cf
 renewable:
   onwind:
-    cutout: era5_2020
+    cutout: default
     resource:
       method: wind
       turbine: Vestas_V112_3MW
@@ -266,7 +272,7 @@ renewable:
     excluder_resolution: 100
     clip_p_max_pu: 0.01
   "offwind-ac":
-    cutout: era5_2020
+    cutout: default
     resource:
       method: wind
       turbine: NREL_ReferenceTurbine_2020ATB_5.5MW
@@ -308,7 +314,7 @@ renewable:
     clip_p_max_pu: 0.01
     landfall_length: 30.0
   "offwind-float":
-    cutout: era5_2020
+    cutout: default
     resource:
       method: wind
       turbine: NREL_ReferenceTurbine_5MW_offshore
@@ -325,6 +331,63 @@ renewable:
     min_depth: 60.0
     max_shore_distance: 100000.0
     min_shore_distance: 30000.0
+    excluder_resolution: 200
+    clip_p_max_pu: 0.01
+    landfall_length: 40.0
+  "wave-shallow":
+    cutout: default
+    resource:
+      method: wave
+      converter: Shallow_290kW
+    resource_classes: 1
+    capacity_per_sqkm: 15
+    correction_factor: 0.8855
+    corine: false
+    luisa: false
+    natura: true
+    ship_threshold: 400
+    max_depth: 20.0
+    min_depth: 0.0
+    max_shore_distance: 50000.0
+    min_shore_distance: 0.0
+    excluder_resolution: 200
+    clip_p_max_pu: 0.01
+    landfall_length: 40.0
+  "wave-nearshore":
+    cutout: default
+    resource:
+      method: wave
+      converter: Nearshore_400kW
+    resource_classes: 1
+    capacity_per_sqkm: 20
+    correction_factor: 0.8855
+    corine: false
+    luisa: false
+    natura: true
+    ship_threshold: 400
+    max_depth: 40.0
+    min_depth: 0.0
+    max_shore_distance: 100000.0
+    min_shore_distance:
+    excluder_resolution: 200
+    clip_p_max_pu: 0.01
+    landfall_length: 40.0
+  "wave-farshore":
+    cutout: default
+    resource:
+      method: wave
+      converter: Farshore_750kW
+    resource_classes: 1
+    capacity_per_sqkm: 30
+    correction_factor: 0.8855
+    corine: false
+    luisa: false
+    natura: true
+    ship_threshold: 400
+    max_depth: 150.0
+    min_depth: 40.0
+    max_shore_distance: 150000.0
+    min_shore_distance: 0.0
     excluder_resolution: 200
     clip_p_max_pu: 0.01
     landfall_length: 40.0
@@ -518,6 +581,9 @@ pypsa_eur:
   - "offwind-dc"
   - "offwind-float"
   - "solar-hsat"
+  - "wave-shallow"
+  - "wave-nearshore"
+  - "wave-farshore"
   - solar
   - ror
   - nuclear
@@ -682,7 +748,7 @@ existing_capacities:
 sector:
   enabled: true
   transport: true
-  heating: false
+  heating: true
   biomass: true
   industry: true
   shipping: true
@@ -1155,7 +1221,7 @@ costs:
     CO2 intensity: 0
     discount rate: 0.07
     standing losses: 0
-  custom_cost_fn: data/costs_MREL.csv
+  custom_cost_fn: data/custom_costs.csv
   overwrites: {}
   capital_cost: {}
   marginal_cost: {}
@@ -1181,7 +1247,7 @@ clustering:
     remove_stubs: true
     remove_stubs_across_borders: false
   cluster_network:
-    n_clusters: 25
+    n_clusters: 50
     algorithm: kmeans
     allow_ac_dc_mixing_in_bus_clusters: false
     hac_features:
@@ -1196,7 +1262,7 @@ clustering:
       ramp_limit_down: max
     buses: {}
   temporal:
-    averaging: 3h
+    averaging: false
     segmentation: false
     representative: false
 

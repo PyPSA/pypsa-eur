@@ -42,6 +42,7 @@ preferred_order = pd.Index(
         "wave farshore",
         "wave nearshore",
         "wave shallow",
+        "offsolar",
         "solar PV",
         "solar thermal",
         "solar rooftop",
