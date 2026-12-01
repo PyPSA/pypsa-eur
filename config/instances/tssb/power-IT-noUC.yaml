@@ -5,7 +5,7 @@ run:
   name: all
   scenarios:
     enable: true
-    file: config/instances/scenarios/tssb/scenarios-power-limited.yaml
+    file: config/instances/scenarios/tssb/scenarios-power.yaml
   disable_progressbar: true
   shared_resources:
     policy: false
