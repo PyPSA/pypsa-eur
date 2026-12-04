@@ -111,9 +111,7 @@ def input_conventional_availability_profiles(w):
         ENTSOE_UNAVAILABILITY_DATA["source"],
         ENTSOE_ACTUAL_GENERATION_DATA["source"],
     ]:
-        countries = [
-            c for c in countries if c in ENTSOE_ARCHIVE_COUNTRIES
-        ]
+        countries = [c for c in countries if c in ENTSOE_ARCHIVE_COUNTRIES]
     years = conventional_availability_profiles_years(w)
     folder = ENTSOE_UNAVAILABILITY_DATA["folder"]
     files = {
