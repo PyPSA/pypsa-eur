@@ -22,3 +22,7 @@ The rules on this page summarise and visualise solved networks and write under
 ## Heating diagnostics
 
 {{ rules("build_ambient_air_temperature_yearly_average", "plot_cop_profiles") }}
+
+## Conventional availability
+
+{{ rules("plot_conventional_availability_profiles", "plot_conventional_availability_profiles_map") }}

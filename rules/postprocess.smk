@@ -354,6 +354,59 @@ rule plot_cop_profiles:
         scripts("plot_cop_profiles/plot_cop_profiles.py")
 
 
+rule plot_conventional_availability_profiles:
+    """Plots the availability of a conventional carrier per country and month."""
+    input:
+        unpack(
+            lambda w: {
+                "profiles": resources("conventional_availability_profiles.csv"),
+                "powerplants": rules.retrieve_powerplants.output["powerplants"],
+                **(
+                    {"static": static_availability(w)[w.carrier]}
+                    if w.carrier in static_availability(w)
+                    else {}
+                ),
+            }
+        ),
+    output:
+        plot=resources("graphs/conventional_availability_profiles_{carrier}.pdf"),
+    log:
+        logs("plot_conventional_availability_profiles_{carrier}.log"),
+    benchmark:
+        benchmarks("plot_conventional_availability_profiles_{carrier}")
+    resources:
+        mem_mb=2000,
+    params:
+        availability_profile=config_provider("conventional", "availability_profile"),
+        snapshots=config_provider("snapshots"),
+        tech_colors=config_provider("plotting", "tech_colors"),
+        nice_names=config_provider("plotting", "nice_names"),
+    script:
+        scripts("plot_conventional_availability_profiles.py")
+
+
+rule plot_conventional_availability_profiles_map:
+    """Maps the availability of a conventional carrier per bus and month (interactive HTML)."""
+    input:
+        profiles=resources("conventional_availability_profiles.csv"),
+        powerplants=resources("powerplants.csv"),
+        network=resources("networks/clustered.nc"),
+        regions=resources("onshore_regions.geojson"),
+    output:
+        map=resources("maps/conventional_availability_profiles_{carrier}.html"),
+    log:
+        logs("plot_conventional_availability_profiles_map_{carrier}.log"),
+    benchmark:
+        benchmarks("plot_conventional_availability_profiles_map_{carrier}")
+    resources:
+        mem_mb=4000,
+    params:
+        availability_profile=config_provider("conventional", "availability_profile"),
+        plotting=config_provider("plotting"),
+    script:
+        scripts("plot_conventional_availability_profiles_map.py")
+
+
 rule plot_interactive_bus_balance:
     """Plots interactive energy balance time series for each bus matching a name pattern."""
     input:

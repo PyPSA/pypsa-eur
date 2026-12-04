@@ -9,6 +9,8 @@
 
 * Fix: With `conventional: dynamic_fuel_price: true`, snapshots that do not start on the first of a month now get the fuel price of their month. Before, gas, coal and oil plants had no marginal cost until the next month started ([#2466](https://github.com/PyPSA/pypsa-eur/pull/2466)).
 
+* Feature: Time-varying availability (`p_max_pu`) of conventional generators from outages reported on the ENTSO-E Transparency Platform, enabled with `conventional: availability_profile: enable` (default off). `method: typical` averages the outages of the periods under `typical` into a monthly profile per country; `method: historical` replays the hourly outages of the modelled years, or of `historical: year`, per power plant, bus and country. Reported losses are bounded by the units' actual output and, for nuclear, checked against the IAEA PRIS availability factors; countries without usable data take the median of the others. The profiles are applied in `compose_network` to generators and links, for all foresight modes. Adds the datasets `entsoe_unavailability` and `entsoe_actual_generation` (archive for 2015-2025, or `source: build` from the ENTSO-E API), and a heatmap and an interactive map per carrier.
+
 ## PyPSA-Eur v2026.11.1 (27th November 2026)
 
 **Bugfixes and Compatibility**
