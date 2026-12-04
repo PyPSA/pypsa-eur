@@ -673,6 +673,107 @@ def attach_conventional_generators(
                 n.generators.loc[idx, attr] = values
 
 
+def availability_profiles(profiles: pd.DataFrame, n: pypsa.Network) -> pd.DataFrame:
+    """
+    Availability of each row key of `profiles` averaged over the network's snapshots.
+
+    `profiles` holds one value per calendar month or per hour. Each snapshot covers the
+    hours up to the next one (the last one its `generators` weighting), which supports
+    resampled, segmented and multi-period snapshots.
+    """
+    df = profiles.assign(
+        bus=profiles.bus.fillna("").astype(str),
+        unit=profiles.unit.fillna("").astype(str),
+    )
+    monthly = pd.api.types.is_integer_dtype(df.period)
+    if not monthly:
+        df["period"] = pd.to_datetime(df.period)
+    table = df.pivot_table(
+        index="period",
+        columns=["carrier", "country", "bus", "unit"],
+        values="p_max_pu",
+    )
+
+    snapshots = n.snapshots
+    if isinstance(snapshots, pd.MultiIndex):
+        groups = [
+            snapshots[snapshots.get_level_values(0) == p] for p in snapshots.unique(0)
+        ]
+    else:
+        groups = [snapshots]
+
+    parts = []
+    for snaps in groups:
+        timesteps = pd.DatetimeIndex(snaps.get_level_values(-1))
+        last = max(float(n.snapshot_weightings.generators[snaps[-1]]), 1.0)
+        hours = pd.date_range(
+            timesteps[0],
+            timesteps[-1] + pd.Timedelta(hours=last),
+            freq="h",
+            inclusive="left",
+        )
+        hourly = table.reindex(hours.month if monthly else hours).set_axis(hours)
+        position = timesteps.searchsorted(hours, side="right") - 1
+        parts.append(
+            hourly.groupby(position).mean().reindex(range(len(snaps))).set_axis(snaps)
+        )
+    return pd.concat(parts)
+
+
+def attach_conventional_availability_profiles(
+    n: pypsa.Network, table: pd.DataFrame
+) -> None:
+    """
+    Set time-varying `p_max_pu` of conventional generators and links from outages.
+
+    `table` is the output of `build_conventional_availability_profiles`. Applies to
+    generators at `bus` and links at `bus1` of its carriers. Each component takes the
+    first match of its power plant (disaggregated generators named
+    "<bus> <carrier> <plant> <name>"), its bus and its country. Components without a
+    match keep their static `p_max_pu`, which also fills snapshots without data.
+    """
+    profiles = availability_profiles(table, n)
+    carriers = profiles.columns.unique("carrier")
+    keys = set(profiles.columns)
+    plants = {
+        carrier: [k for k in keys if k[0] == carrier and k[3]] for carrier in carriers
+    }
+
+    for c, bus_attr in [("Generator", "bus"), ("Link", "bus1")]:
+        comp = n.components[c]
+        static = comp.static
+        comps = static[static.carrier.isin(carriers)]
+        if comps.empty:
+            continue
+        country = comps[bus_attr].map(n.buses.country)
+        p_max_pu = {}
+        for name, carrier, bus in zip(comps.index, comps.carrier, comps[bus_attr]):
+            plant = [k for k in plants[carrier] if f" {carrier} {k[3]} " in f"{name} "]
+            candidates = [
+                *plant[:1],
+                (carrier, country[name], bus, ""),
+                (carrier, country[name], "", ""),
+            ]
+            key = next((k for k in candidates if k in keys), None)
+            if key is not None:
+                p_max_pu[name] = profiles[key].fillna(comps.at[name, "p_max_pu"])
+        if not p_max_pu:
+            continue
+        p_max_pu = pd.DataFrame(p_max_pu, index=n.snapshots)
+        logger.info(
+            f"Setting time-varying p_max_pu from reported outages for "
+            f"{p_max_pu.shape[1]} {comp.list_name}."
+        )
+        dynamic = comp.dynamic
+        dynamic["p_max_pu"] = pd.concat(
+            [
+                dynamic["p_max_pu"].drop(columns=p_max_pu.columns, errors="ignore"),
+                p_max_pu,
+            ],
+            axis=1,
+        )
+
+
 def attach_existing_batteries(
     n: pypsa.Network,
     costs: pd.DataFrame,
