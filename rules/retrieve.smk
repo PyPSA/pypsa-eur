@@ -610,6 +610,109 @@ if (ENTSOE_DEMAND_DATA := dataset_version("entsoe_electricity_demand"))["source"
             copy2(input["csv"], output["csv"])
 
 
+# coverage of the archived ENTSO-E outage and generation data
+ENTSOE_ARCHIVE_COUNTRIES = [
+    "AL", "AT", "BA", "BE", "BG", "CH", "CZ", "DE", "DK", "EE", "ES", "FI",
+    "FR", "GB", "GR", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "ME", "MK",
+    "NL", "NO", "PL", "PT", "RO", "RS", "SE", "SI", "SK", "XK",
+]  # fmt: skip
+ENTSOE_ARCHIVE_YEARS = list(range(2015, 2026))
+
+
+if (ENTSOE_UNAVAILABILITY_DATA := dataset_version("entsoe_unavailability"))[
+    "source"
+] in ["build"]:
+
+    rule retrieve_entsoe_unavailability:
+        """Retrieves outages and unit capacities per country and year from the ENTSO-E API."""
+        output:
+            outages=f"{ENTSOE_UNAVAILABILITY_DATA['folder']}"
+            + "/{country}/{year}_outages.csv",
+            capacity=f"{ENTSOE_UNAVAILABILITY_DATA['folder']}"
+            + "/{country}/{year}_capacity.csv",
+        log:
+            "logs/retrieve_entsoe_unavailability/{country}_{year}.log",
+        wildcard_constraints:
+            country="[A-Z]{2}",
+            year=r"\d{4}",
+        retries: 2
+        threads: 1
+        resources:
+            mem_mb=6000,
+            entsoe_api=1,
+        script:
+            scripts("retrieve_entsoe_unavailability.py")
+
+
+if (ENTSOE_UNAVAILABILITY_DATA := dataset_version("entsoe_unavailability"))[
+    "source"
+] in ["archive"]:
+
+    rule retrieve_entsoe_unavailability:
+        """Retrieves ENTSO-E outages and unit capacities from the PyPSA data archive."""
+        input:
+            zip_file=storage(ENTSOE_UNAVAILABILITY_DATA["url"]),
+        output:
+            zip_file=f"{ENTSOE_UNAVAILABILITY_DATA['folder']}/entsoe_unavailability.zip",
+            files=expand(
+                f"{ENTSOE_UNAVAILABILITY_DATA['folder']}"
+                + "/{country}/{year}_{kind}.csv",
+                country=ENTSOE_ARCHIVE_COUNTRIES,
+                year=ENTSOE_ARCHIVE_YEARS,
+                kind=["outages", "capacity"],
+            ),
+        retries: 2
+        run:
+            copy2(input["zip_file"], output["zip_file"])
+            unpack_archive(output["zip_file"], ENTSOE_UNAVAILABILITY_DATA["folder"])
+
+
+if (ENTSOE_ACTUAL_GENERATION_DATA := dataset_version("entsoe_actual_generation"))[
+    "source"
+] in ["build"]:
+
+    rule retrieve_entsoe_actual_generation:
+        """Retrieves hourly output per unit for a country and year from the ENTSO-E API."""
+        output:
+            f"{ENTSOE_ACTUAL_GENERATION_DATA['folder']}" + "/{country}/{year}.csv",
+        log:
+            "logs/retrieve_entsoe_actual_generation/{country}_{year}.log",
+        wildcard_constraints:
+            country="[A-Z]{2}",
+            year=r"\d{4}",
+        retries: 2
+        # days are queried in parallel threads
+        threads: 8
+        resources:
+            mem_mb=4000,
+            entsoe_api=1,
+        script:
+            scripts("retrieve_entsoe_actual_generation.py")
+
+
+if (ENTSOE_ACTUAL_GENERATION_DATA := dataset_version("entsoe_actual_generation"))[
+    "source"
+] in ["archive"]:
+
+    rule retrieve_entsoe_actual_generation:
+        """Retrieves hourly output of conventional units from the PyPSA data archive."""
+        input:
+            zip_file=storage(ENTSOE_ACTUAL_GENERATION_DATA["url"]),
+        output:
+            zip_file=f"{ENTSOE_ACTUAL_GENERATION_DATA['folder']}/entsoe_actual_generation.zip",
+            files=expand(
+                f"{ENTSOE_ACTUAL_GENERATION_DATA['folder']}" + "/{country}/{year}.csv",
+                country=ENTSOE_ARCHIVE_COUNTRIES,
+                year=ENTSOE_ARCHIVE_YEARS,
+            ),
+        retries: 2
+        run:
+            copy2(input["zip_file"], output["zip_file"])
+            unpack_archive(
+                output["zip_file"], ENTSOE_ACTUAL_GENERATION_DATA["folder"]
+            )
+
+
 if (NESO_DEMAND_DATA := dataset_version("neso_electricity_demand"))["source"] in [
     "build"
 ]:

@@ -285,6 +285,14 @@ class DataConfig(BaseModel):
         default_factory=lambda: _DataSourceConfig(source="archive"),
         description="ENTSO-E electricity demand data source configuration.",
     )
+    entsoe_unavailability: _DataSourceConfig = Field(
+        default_factory=lambda: _DataSourceConfig(source="archive"),
+        description="ENTSO-E unavailability of production and generation units (15.1.A-D) and installed capacity per production unit (14.1.B). 'build' queries the ENTSO-E Transparency Platform API and needs the environment variable ENTSOE_API_TOKEN.",
+    )
+    entsoe_actual_generation: _DataSourceConfig = Field(
+        default_factory=lambda: _DataSourceConfig(source="archive"),
+        description="ENTSO-E actual generation output per generation unit (16.1.A), hourly. 'build' queries the ENTSO-E Transparency Platform API (one day per request, queried in parallel by the job's threads) and needs the environment variable ENTSOE_API_TOKEN.",
+    )
     neso_electricity_demand: _DataSourceConfig = Field(
         default_factory=lambda: _DataSourceConfig(source="archive"),
         description="NESO electricity demand data source configuration.",

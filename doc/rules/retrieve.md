@@ -27,6 +27,7 @@ file in the repository root, which is loaded automatically and ignored by git.
 |------|-------------|
 | [build_cutout][] | A [Copernicus Climate Data Store](https://cds.climate.copernicus.eu) account with the `cdsapi` key set up as described [on their website](https://cds.climate.copernicus.eu/how-to-api). Only needed when `data: cutout: source: build`. |
 | `retrieve_entsoe_electricity_demand` | An [ENTSO-E Transparency Platform](https://transparency.entsoe.eu) API token in `ENTSOE_API_TOKEN`. Only needed when `data: entsoe_electricity_demand: source: build`. |
+| `retrieve_entsoe_unavailability`, `retrieve_entsoe_actual_generation` | An [ENTSO-E Transparency Platform](https://transparency.entsoe.eu) API token in `ENTSOE_API_TOKEN`. Only needed when `data: entsoe_unavailability: source: build` or `data: entsoe_actual_generation: source: build`. |
 | `retrieve_corine` | A [Copernicus Land Monitoring Service](https://land.copernicus.eu/user/login) API key in `CORINE_API_TOKEN`. Only needed when `data: corine: source: primary`. |
 | `retrieve_seawater_temperature` | [Copernicus Marine Service](https://marine.copernicus.eu/) credentials configured for the `copernicusmarine` package. Only needed when `data: seawater_temperature: source: primary`. |
 
@@ -41,7 +42,8 @@ file in the repository root, which is loaded automatically and ignored by git.
     CDSAPI_URL=https://cds.climate.copernicus.eu/api
     CDSAPI_KEY=<your-personal-access-token>
 
-    # retrieve_entsoe_electricity_demand: ENTSO-E Transparency Platform
+    # retrieve_entsoe_electricity_demand, retrieve_entsoe_unavailability,
+    # retrieve_entsoe_actual_generation: ENTSO-E Transparency Platform
     ENTSOE_API_TOKEN=<your-entsoe-token>
 
     # retrieve_corine: Copernicus Land Monitoring Service
@@ -60,6 +62,7 @@ file in the repository root, which is loaded automatically and ignored by git.
 - `retrieve_seawater_temperature` and `retrieve_hera_data` download one file per snapshot year. The `archive` source only holds the year 2013. For other years, set the `primary` source.
 - `retrieve_bidding_zones_entsoepy` and `retrieve_bidding_zones_electricitymaps` download bidding zone shapes via the [entsoe-py](https://github.com/EnergieID/entsoe-py) package and from [Electricity Maps](https://github.com/electricitymaps/electricitymaps-contrib). They are combined by [build_bidding_zones][].
 - `retrieve_co2_removal_data` downloads the [CO2-removal dataset](https://doi.org/10.5281/zenodo.23954311) and unpacks the afforestation rates and the upstream emission factors of unsustainable bioliquids. Only needed with `sector: afforestation` or `sector: unsustainable_biomass_upstream_emissions`.
+- `retrieve_entsoe_unavailability` queries outages (15.1.A-D) and installed capacities per unit (14.1.B) per country and year when `data: entsoe_unavailability: source: build`. One job per country and year parallelises the slow API; `--resources entsoe_api=<n>` caps the concurrent requests. `retrieve_entsoe_actual_generation` queries the hourly output per generation unit (16.1.A) per country and year when `data: entsoe_actual_generation: source: build`. The API serves it one day per request (about 8 s each), so each job queries the days with its threads; a country-year takes several minutes rather than an hour. Both rules keep all conventional production types regardless of the configured carriers, so their files have the same format and content as the archived versions, which cover 2015-2025 for the countries of the default configuration. Both feed [build_conventional_availability_profiles][].
 - `retrieve_costs` downloads techno-economic assumptions from the [technology-data repository](https://github.com/pypsa/technology-data) as `data/costs/{source}/{version}/costs_{horizon}.csv`. The cost year can be fixed with `costs: year:` (see [costs](../configuration.md#costs_cf)).
 
 ## Electricity demand data {#demand}
