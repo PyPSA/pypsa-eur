@@ -5,6 +5,8 @@
 
 <!-- Upcoming Release -->
 <!-- ================= -->
+* Fix: With `electricity: base_network: tyndp`, the load and generators of Luxembourg now attach to the node of the bidding zone DE-LU (LUG1). Before, they could attach to a virtual node with only a small link to Belgium, which led to load shedding.
+
 * Fix: Building the OSM network from raw data (`data: osm: source: build`) no longer fails with pandas 3 in `clean_osm_data`.
 
 * Fix: With `conventional: dynamic_fuel_price: true`, snapshots that do not start on the first of a month now get the fuel price of their month. Before, gas, coal and oil plants had no marginal cost until the next month started ([#2466](https://github.com/PyPSA/pypsa-eur/pull/2466)).
