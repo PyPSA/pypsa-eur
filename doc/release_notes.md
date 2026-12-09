@@ -4,6 +4,7 @@
 # Release Notes
 
 <!-- Upcoming Release -->
+* Fix: New transmission project lines without an `underground` attribute (e.g. all NEP lines) were wrongly marked as underground cables, because missing values were cast to `True`. They are now treated as overhead lines, so dynamic line rating applies to them. This changes results with `transmission_projects: include: nep: true` and dynamic line rating.
 <!-- ================= -->
 * Fix: Building the OSM network from raw data (`data: osm: source: build`) no longer fails with pandas 3 in `clean_osm_data`.
 
