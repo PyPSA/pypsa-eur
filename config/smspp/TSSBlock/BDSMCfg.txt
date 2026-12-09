@@ -31,8 +31,7 @@ ComputeConfig # exact type of the ComputeConfig object
 
 # now all the integer parameters
 intLogVerb       0  # LogVerb, log verbosity of the MILPSolver
-Threads          1  # one thread, so that the time is that of a sequential
-                    # algorithm, as every other one here is
+Threads         32  # maximum number of Gurobi threads for the master
 
 1  # number of double parameters
 
