@@ -5,7 +5,7 @@
 
 <!-- Upcoming Release -->
 <!-- ================= -->
-* Fix: Config entry on  memory loggin interval is now correctly read(`solving: mem_logging_frequency`).
+* Fix: Config entry on  memory loggin interval is now correctly read(`solving: mem_logging_frequency`) ([#2483](https://github.com/PyPSA/pypsa-eur/pull/2483)).
 
 * Fix: Building the OSM network from raw data (`data: osm: source: build`) no longer fails with pandas 3 in `clean_osm_data`.
 
