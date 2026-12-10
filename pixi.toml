@@ -8,7 +8,7 @@ channels = ["conda-forge", "bioconda", "gurobi"]
 name = "pypsa-eur"
 platforms = ["win-64", "linux-64", "osx-64", "osx-arm64"]
 version = "2025.07.0"
-exclude-newer = "7d"
+# exclude-newer = "7d"
 
 [tasks]
 
@@ -182,5 +182,5 @@ test = ["test"]
 
 [pypi-dependencies]
 pypsa = { git = "https://github.com/AlessandroPampado99/PyPSA.git", branch = "smspp_optimize", extras = ["smspp"] }
-pypsa2smspp = { git = "https://github.com/SPSUnipi/pypsa2smspp.git", rev = "5ffeb6251e36df5ec011e50c0efb21f438ebc0cd" }
-pysmspp = { git = "https://github.com/SPSUnipi/pySMSpp.git", rev = "bb4f460a61d07982815f0f6c6c9ec1c624be7187" }
+pypsa2smspp = ">=0.1.0"
+pysmspp = ">=0.3.0"
