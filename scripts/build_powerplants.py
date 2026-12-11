@@ -14,7 +14,12 @@ expression in `electricity.powerplants_filter`. Custom entries from a
 user-provided CSV or a list of CSVs (set in `electricity.custom_powerplants_fn`) can be added, filtered with `electricity.custom_powerplants`;
 for example `powerplants_filter: Country not in ['Germany']` together with
 `custom_powerplants: Country in ['Germany']` replaces the German fleet by custom
-data. Fuel types listed in `electricity.everywhere_powerplants` are added with
+data. Most plants in the powerplantmatching database have no decommissioning
+year (`DateOut`). With `electricity.fill_missing_decommissioning_years: true`,
+missing values are estimated before filtering as the commissioning or retrofit
+year plus a typical lifetime per fuel type (powerplantmatching heuristic), so
+that filters on `DateOut` retire old plants by age.
+Fuel types listed in `electricity.everywhere_powerplants` are added with
 zero capacity at every bus. Each plant is assigned to the bus whose onshore or
 offshore region contains it, or to the nearest region of the same country
 within 10 km; plants that cannot be assigned are dropped with a warning.
@@ -221,6 +226,10 @@ if __name__ == "__main__":
         .assign(Fueltype=replace_natural_gas_fueltype)
         .replace({"Solid Biomass": "Bioenergy", "Biogas": "Bioenergy"})
     )
+
+    if snakemake.params.get("fill_missing_decommissioning_years", False):
+        # ppm heuristic: DateOut = max(DateIn, DateRetrofit) + lifetime per fuel type
+        ppl = ppl.powerplant.fill_missing_decommissioning_years()
 
     ppl_query = snakemake.params.powerplants_filter
     if isinstance(ppl_query, str):
