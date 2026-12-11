@@ -462,7 +462,7 @@ class SolvingConfig(BaseModel):
         128000,
         description="Estimated maximum memory requirement for solving networks (MB).",
     )
-    memory_logging_frequency: int = Field(
+    mem_logging_frequency: int = Field(
         5, description="Interval in seconds at which memory usage is logged."
     )
     runtime: str = Field("48h", description="Runtime in humanfriendly style.")
