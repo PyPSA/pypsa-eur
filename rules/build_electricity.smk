@@ -54,6 +54,9 @@ rule build_powerplants:
         mem_mb=7000,
     params:
         powerplants_filter=config_provider("electricity", "powerplants_filter"),
+        fill_missing_decommissioning_years=config_provider(
+            "electricity", "fill_missing_decommissioning_years", default=False
+        ),
         custom_powerplants=config_provider("electricity", "custom_powerplants"),
         everywhere_powerplants=config_provider("electricity", "everywhere_powerplants"),
         countries=config_provider("countries"),

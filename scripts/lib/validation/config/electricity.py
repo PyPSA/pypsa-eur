@@ -199,6 +199,10 @@ class ElectricityConfig(BaseModel):
         "(DateOut > 2025 or DateOut != DateOut) and (DateIn < 2026 or DateIn != DateIn)",
         description="Filter query for the default powerplant database.",
     )
+    fill_missing_decommissioning_years: bool = Field(
+        False,
+        description="Fill missing decommissioning years (`DateOut`) in the powerplantmatching database with `max(DateIn, DateRetrofit) + lifetime` per fuel type (powerplantmatching heuristic) before `powerplants_filter` is applied. This was the default behaviour before PyPSA-Eur v2026.02 and is needed to reproduce studies that filter on `DateOut`.",
+    )
     custom_powerplants: str | bool = Field(
         False,
         description="Whether to add power plants from the custom power plant file(s) listed in `custom_powerplants_fn`. `true` adds all entries, `false` disables custom power plants from file. A string will add the custom entries from the file(s) after filtering them using a `pandas` query; configured filters via `powerplants_filter` are NOT applied to the custom powerplants and might need to be repeated in the query here..",
