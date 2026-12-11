@@ -1497,7 +1497,7 @@ solving:
     atol: 10000
     rtol: 0.001
   mem_mb: 128000
-  memory_logging_frequency: 5
+  mem_logging_frequency: 5
   runtime: 48h
 
 # docs in https://pypsa-eur.readthedocs.io/en/latest/configuration/#data_cf
