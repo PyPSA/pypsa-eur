@@ -6909,7 +6909,7 @@
           "description": "Estimated maximum memory requirement for solving networks (MB).",
           "type": "integer"
         },
-        "memory_logging_frequency": {
+        "mem_logging_frequency": {
           "default": 5,
           "description": "Interval in seconds at which memory usage is logged.",
           "type": "integer"
@@ -15712,7 +15712,7 @@
           "description": "Estimated maximum memory requirement for solving networks (MB).",
           "type": "integer"
         },
-        "memory_logging_frequency": {
+        "mem_logging_frequency": {
           "default": 5,
           "description": "Interval in seconds at which memory usage is logged.",
           "type": "integer"
