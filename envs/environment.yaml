@@ -45,7 +45,7 @@ dependencies:
 - pyscipopt >=5.6.0
 - scip <10.1
 - pytables >=3.10.2
-- python >=3.12
+- python >=3.12,<3.14
 - pytz >=2025.2
 - pyxlsb >=1.0.10
 - rasterio >=1.4.3
@@ -60,7 +60,7 @@ dependencies:
 - snakemake-storage-plugin-http >=0.3
 - tenacity >=9.1.2
 - tqdm >=4.67.1
-- tsam >=3
+- tsam >=4
 - xarray >=2026.1
 - xlrd >=2.0.2
 - yaml >=0.2.5
