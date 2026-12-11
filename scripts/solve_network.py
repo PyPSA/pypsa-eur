@@ -901,6 +901,9 @@ def add_TES_energy_to_power_ratio_constraints(n: pypsa.Network) -> None:
     RuntimeError
         If the TES storage and charger indices do not align.
     """
+    if n.links.empty or n.stores.empty:
+        return
+
     indices_charger_p_nom_extendable = n.links.index[
         n.links.index.str.contains("water tanks charger|water pits charger")
         & n.links.p_nom_extendable
@@ -965,6 +968,9 @@ def add_TES_charger_ratio_constraints(n: pypsa.Network) -> None:
     RuntimeError
         If the charger and discharger indices do not align.
     """
+    if n.links.empty:
+        return
+
     indices_charger_p_nom_extendable = n.links.index[
         n.links.index.str.contains(
             "water tanks charger|water pits charger|aquifer thermal energy storage charger"
