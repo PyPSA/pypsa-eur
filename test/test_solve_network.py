@@ -9,6 +9,8 @@ import pytest
 from scripts.solve_network import (
     add_co2_atmosphere_constraint,
     add_flexible_egs_constraint,
+    add_TES_charger_ratio_constraints,
+    add_TES_energy_to_power_ratio_constraints,
     emission_stores,
 )
 
@@ -121,3 +123,22 @@ def test_add_flexible_egs_constraint_bounds_reservoir_by_wells_at_its_bus(
 
     p_nom_opt = egs_network.storage_units.p_nom_opt
     assert p_nom_opt.to_dict() == {"A reservoir": 130.0, "B reservoir": 5.0}
+
+
+@pytest.mark.parametrize(
+    "add_constraints",
+    [add_TES_energy_to_power_ratio_constraints, add_TES_charger_ratio_constraints],
+)
+def test_tes_constraints_skip_network_without_stores_and_links(
+    add_constraints,
+) -> None:
+    n = pypsa.Network()
+    n.add("Bus", "electricity")
+    n.add("Load", "load", bus="electricity", p_set=1.0)
+    n.add("Generator", "gas", bus="electricity", p_nom=10.0, marginal_cost=1.0)
+
+    status, _ = n.optimize(
+        extra_functionality=lambda n, _: add_constraints(n), solver_name="highs"
+    )
+
+    assert status == "ok"
