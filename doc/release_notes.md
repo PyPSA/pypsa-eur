@@ -4,6 +4,7 @@
 # Release Notes
 
 <!-- Upcoming Release -->
+* Fix: New transmission project lines without an `underground` attribute (e.g. all NEP lines) were wrongly marked as underground cables, because missing values were cast to `True`. They are now treated as overhead lines, so dynamic line rating applies to them. This changes results with `transmission_projects: include: nep: true` and dynamic line rating.
 <!-- ================= -->
 * Fix: The specific energy demand of printing and media reproduction no longer adds the useful energy on top of the final energy of the same processes. This lowers its electricity and low-temperature heat demand per tonne ([#2476](https://github.com/PyPSA/pypsa-eur/pull/2476)).
 
