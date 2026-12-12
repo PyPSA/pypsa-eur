@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../schema.default.json
+# SPDX-FileCopyrightText: Contributors to PyPSA-Eur <https://github.com/pypsa/pypsa-eur>
+#
+# SPDX-License-Identifier: CC0-1.0
+
+# Builds the typical monthly nuclear availability of France from the ENTSO-E API,
+# averaged over 2023 and 2024. The heatmap needs no network; the map also builds the
+# clustered network (no cutout):
+#
+#   snakemake -call resources/test-nuclear-typical/graphs/conventional_availability_profiles_nuclear.pdf \
+#     resources/test-nuclear-typical/maps/conventional_availability_profiles_nuclear.html \
+#     --configfile config/test/config.nuclear-typical.yaml
+#
+# Needs ENTSOE_API_TOKEN (e.g. in .env), so it is not part of the integration tests.
+
+run:
+  name: test-nuclear-typical
+  disable_progressbar: true
+  shared_resources:
+    policy: false
+
+countries:
+- FR
+
+conventional:
+  availability_profile:
+    enable: true
+    carriers:
+    - nuclear
+    method: typical
+    typical:
+      include:
+      - "2023"
+      - "2024"
+
+data:
+  entsoe_unavailability:
+    source: build
+  entsoe_actual_generation:
+    source: build
