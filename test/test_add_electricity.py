@@ -16,6 +16,7 @@ from scripts.add_electricity import (
     attach_storageunits,
     attach_stores,
     estimate_efficiency,
+    set_generation_limits,
 )
 from scripts.lib.validation.config.conventional import _EstimateEfficienciesConfig
 
@@ -181,3 +182,123 @@ def test_attach_hydro_max_hours(tmp_path, method, expected):
     )
 
     np.testing.assert_allclose(n.storage_units.max_hours[ppl.index], expected)
+
+
+def _network(snapshots: pd.DatetimeIndex, weighting: float = 1.0) -> pypsa.Network:
+    """Two buses in BE and DE with one existing waste generator each."""
+    n = pypsa.Network()
+    n.set_snapshots(snapshots)
+    n.snapshot_weightings.loc[:, :] = weighting
+    n.add("Bus", ["BE0", "DE0"], country=["BE", "DE"])
+    n.add("Generator", ["BE0 waste", "DE0 waste"], bus=["BE0", "DE0"], carrier="waste")
+    n.generators.p_nom = [10.0, 20.0]
+    return n
+
+
+@pytest.mark.parametrize(
+    "snapshots, weighting, hours",
+    [
+        (pd.date_range("2013-01-01", periods=8760, freq="h"), 1.0, 8760),
+        (pd.date_range("2013-03-01", periods=168, freq="h"), 1.0, 168),
+        (pd.date_range("2013-01-01", periods=365, freq="24h"), 24.0, 8760),
+    ],
+    ids=["full year", "partial year", "resampled year"],
+)
+def test_set_generation_limits_hours(snapshots, weighting, hours):
+    """Shares are multiplied by the capacity and the modelled hours."""
+    n = _network(snapshots, weighting)
+    params = {"waste": {"e_sum_min_pu": 0.5, "e_sum_max_pu": 0.8}}
+
+    set_generation_limits(n, params, {})
+
+    p_nom = np.array([10.0, 20.0])
+    np.testing.assert_allclose(n.generators.e_sum_min, 0.5 * p_nom * hours)
+    np.testing.assert_allclose(n.generators.e_sum_max, 0.8 * p_nom * hours)
+
+
+@pytest.mark.parametrize(
+    "year, expected_be",
+    [(2013, 0.5), (2020, 0.5), (2012, 0.4)],
+    ids=["weather year", "missing year gives last column", "earlier year"],
+)
+def test_set_generation_limits_table(tmp_path, year, expected_be):
+    """A country table gives the weather year, else its last column; empty cells give no limit."""
+    fn = tmp_path / "waste_availability.csv"
+    fn.write_text("country,2012,2013\nBE,0.400,0.500\nDE,0.600,\n")
+    n = _network(pd.date_range(f"{year}-03-01", periods=24, freq="h"))
+    params = {"waste": {"e_sum_min_pu": "data/waste_availability.csv"}}
+    inputs = {"conventional_waste_e_sum_min_pu": fn.as_posix()}
+
+    set_generation_limits(n, params, inputs)
+
+    assert n.generators.at["BE0 waste", "e_sum_min"] == pytest.approx(
+        expected_be * 10.0 * 24
+    )
+    expected_de = 0.6 * 20.0 * 24 if year == 2012 else -np.inf
+    assert n.generators.at["DE0 waste", "e_sum_min"] == pytest.approx(expected_de)
+
+
+def test_set_generation_limits_skips_extendable(caplog):
+    """Extendable generators keep their defaults."""
+    n = _network(pd.date_range("2013-03-01", periods=24, freq="h"))
+    n.generators.loc["DE0 waste", "p_nom_extendable"] = True
+
+    set_generation_limits(n, {"waste": {"e_sum_min_pu": 0.5}}, {})
+
+    assert n.generators.at["BE0 waste", "e_sum_min"] == pytest.approx(0.5 * 10.0 * 24)
+    assert n.generators.at["DE0 waste", "e_sum_min"] == -np.inf
+    assert "1 extendable waste generators" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "scope, reason",
+    [
+        ({"sector_enabled": True}, "sector coupling is enabled"),
+        ({"foresight": "myopic"}, "foresight is 'myopic'"),
+        ({"rolling_horizon": True}, "rolling horizon is enabled"),
+    ],
+)
+def test_set_generation_limits_scope(caplog, scope, reason):
+    """Outside electricity-only overnight runs nothing is set and a warning is logged."""
+    n = _network(pd.date_range("2013-03-01", periods=24, freq="h"))
+
+    set_generation_limits(n, {"waste": {"e_sum_min_pu": 0.5}}, {}, **scope)
+
+    assert (n.generators.e_sum_min == -np.inf).all()
+    assert reason in caplog.text
+
+
+def test_set_generation_limits_clipped(caplog):
+    """The limits are clipped to the available and the must-run energy."""
+    n = _network(pd.date_range("2013-03-01", periods=24, freq="h"))
+    n.generators.loc["BE0 waste", "p_max_pu"] = 0.6
+    n.generators_t.p_min_pu["DE0 waste"] = np.tile([0.6, 0.2], 12)
+    n.add("Generator", "BE0 waste committable", bus="BE0", carrier="waste", p_nom=10.0)
+    n.generators.loc["BE0 waste committable", "committable"] = True
+    n.generators_t.p_min_pu["BE0 waste committable"] = 0.9
+    params = {"waste": {"e_sum_min_pu": 0.8, "e_sum_max_pu": 0.1}}
+
+    set_generation_limits(n, params, {})
+
+    e = n.generators
+    assert e.at["BE0 waste", "e_sum_min"] == pytest.approx(0.6 * 10.0 * 24)
+    assert e.at["DE0 waste", "e_sum_min"] == pytest.approx(0.8 * 20.0 * 24)
+    assert e.at["BE0 waste", "e_sum_max"] == pytest.approx(0.1 * 10.0 * 24)
+    assert e.at["DE0 waste", "e_sum_max"] == pytest.approx(0.4 * 20.0 * 24)
+    assert e.at["BE0 waste committable", "e_sum_max"] == pytest.approx(0.1 * 10.0 * 24)
+    assert "Clipped e_sum_min of 1 waste generators" in caplog.text
+    assert "Clipped e_sum_max of 1 waste generators" in caplog.text
+
+
+def test_set_generation_limits_pu_replaces_raw(caplog):
+    """`e_sum_min_pu` replaces a raw `e_sum_min` set for the same carrier."""
+    n = _network(pd.date_range("2013-03-01", periods=24, freq="h"))
+    n.generators.e_sum_min = 5.0
+    params = {"waste": {"e_sum_min": 5.0, "e_sum_min_pu": 0.5}}
+
+    set_generation_limits(n, params, {})
+
+    np.testing.assert_allclose(
+        n.generators.e_sum_min, [0.5 * 10.0 * 24, 0.5 * 20.0 * 24]
+    )
+    assert "e_sum_min_pu replaces e_sum_min" in caplog.text
