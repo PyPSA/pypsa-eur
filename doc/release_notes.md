@@ -5,6 +5,7 @@
 
 <!-- Upcoming Release -->
 <!-- ================= -->
+* New options `conventional: <carrier>: e_sum_min_pu` and `e_sum_max_pu` set the minimum and maximum generation of existing conventional generators in electricity-only runs, as a share of their capacity times the modelled hours. Historical availabilities of biomass and waste plants per country and year from Eurostat are in `data/biomass_availability.csv` and `data/waste_availability.csv`.
 * Fix: The specific energy demand of printing and media reproduction no longer adds the useful energy on top of the final energy of the same processes. This lowers its electricity and low-temperature heat demand per tonne ([#2476](https://github.com/PyPSA/pypsa-eur/pull/2476)).
 
 * Fix: With `electricity: base_network: tyndp`, the load and generators of Luxembourg now attach to the node of the bidding zone DE-LU (LUG1). Before, they could attach to a virtual node with only a small link to Belgium, which led to load shedding.
