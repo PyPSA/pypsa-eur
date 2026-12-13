@@ -3,14 +3,14 @@
 
 # Heating
 
-The rules on this page prepare the heat demand of buildings, the district
+The rules on this page prepare the heat and space cooling demand of buildings, the district
 heating shares and areas, the temperature-dependent performance of heat pumps
 and heat sources, thermal storage and the cost of building renovation. What is
 modelled is described under [Heating](../design/heat.md) in the design section.
 
 ## Demand and district heating
 
-{{ rules("build_temperature_profiles", "build_daily_heat_demand", "build_hourly_heat_demand", "build_district_heat_share", "build_dh_areas", "build_retro_cost", "build_existing_heating_distribution") }}
+{{ rules("build_temperature_profiles", "build_daily_heat_demand", "build_hourly_heat_demand", "build_cooling_profiles", "build_district_heat_share", "build_dh_areas", "build_retro_cost", "build_existing_heating_distribution") }}
 
 ## Heat pumps and heat sources
 

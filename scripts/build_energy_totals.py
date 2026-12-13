@@ -4,9 +4,9 @@
 """
 Build annual energy demand totals per country, sector and end use from JRC-IDEES and Eurostat data.
 
-For EU27 countries, final energy per sector and end use (residential and services space, water and cooking heat, transport modes, agriculture) is read from the JRC-IDEES balances. Other countries are filled from the Eurostat balances of [build_eurostat_balances][] and the Swiss energy balances, with end-use splits averaged over the EU27 countries in the run, or over all EU27 countries if the run has none; Norway's heating fractions use national statistics. Residential totals are then updated with Eurostat's disaggregated household balances.
+For EU27 countries, final energy per sector and end use (residential and services space, water and cooking heat, space cooling, transport modes, agriculture) is read from the JRC-IDEES balances. Other countries are filled from the Eurostat balances of [build_eurostat_balances][] and the Swiss energy balances, with end-use splits averaged over the EU27 countries in the run, or over all EU27 countries if the run has none; Norway's heating fractions use national statistics. Space cooling for countries without JRC-IDEES data is estimated from the average share of space cooling in sectoral electricity consumption of these reference countries. Residential totals are then updated with Eurostat's disaggregated household balances.
 
-Three further outputs are derived: the district heating share per country, with a fallback file for countries without IDEES data; transport data with the number of passenger cars and average fuel efficiency, using the BFS vehicle stock for Switzerland and averages for missing countries; and space and water heating efficiencies per carrier.
+Three further outputs are derived: the district heating share per country, with a fallback file for countries without IDEES data; transport data with the number of passenger cars and average fuel efficiency, using the BFS vehicle stock for Switzerland and averages for missing countries; and space and water heating efficiencies per carrier, as well as space cooling efficiencies.
 """
 
 import logging
@@ -113,6 +113,9 @@ def idees_per_country(ct: str, base_dir: str) -> pd.DataFrame:
 
     ct_totals["total residential cooking"] = df.loc["Cooking"]
 
+    ct_totals["total residential cooling"] = df.loc["Space cooling"]
+    ct_totals["electricity residential cooling"] = df.loc["Air conditioning"]
+
     assert df.index[30] == "Electricity"
     ct_totals["electricity residential cooking"] = df.iloc[30]
 
@@ -154,6 +157,8 @@ def idees_per_country(ct: str, base_dir: str) -> pd.DataFrame:
     assert df.index[20] == "Biomass"
     ct_totals["biomass residential water efficiency"] = df.iloc[20]
 
+    ct_totals["total residential cooling efficiency"] = df.loc["Space cooling"]
+
     # services
 
     df = pd.read_excel(fn_tertiary, "SER_hh_fec", index_col=0)
@@ -169,6 +174,9 @@ def idees_per_country(ct: str, base_dir: str) -> pd.DataFrame:
     ct_totals["electricity services water"] = df.iloc[24]
 
     ct_totals["total services cooking"] = df.loc["Catering"]
+
+    ct_totals["total services cooling"] = df.loc["Space cooling"]
+    ct_totals["electricity services cooling"] = df.loc["Electric space cooling"]
 
     assert df.index[31] == "Electricity"
     ct_totals["electricity services cooking"] = df.iloc[31]
@@ -210,6 +218,8 @@ def idees_per_country(ct: str, base_dir: str) -> pd.DataFrame:
 
     assert df.index[22] == "Biomass"
     ct_totals["biomass services water efficiency"] = df.iloc[22]
+
+    ct_totals["total services cooling efficiency"] = df.loc["Space cooling"]
 
     # agriculture, forestry and fishing
 
@@ -414,7 +424,12 @@ def build_idees(
     # efficiency kgoe/100km -> ktoe/100km so that after conversion TWh/100km
     totals.loc[:, "passenger car efficiency"] /= 1e6
     # convert ktoe to TWh
-    patterns = ["passenger cars", ".*space efficiency", ".*water efficiency"]
+    patterns = [
+        "passenger cars",
+        ".*space efficiency",
+        ".*water efficiency",
+        ".*cooling efficiency",
+    ]
     exclude = totals.columns.str.fullmatch("|".join(patterns))
     totals = totals.copy()
     totals.loc[:, ~exclude] *= 11.63 / 1e3
@@ -499,7 +514,7 @@ def build_energy_totals(
         [countries, eurostat_years], names=["country", "year"]
     )
 
-    efficiency_keywords = ["space efficiency", "water efficiency"]
+    efficiency_keywords = ["space efficiency", "water efficiency", "cooling efficiency"]
     to_drop = idees.columns[idees.columns.str.contains("|".join(efficiency_keywords))]
     to_drop = to_drop.append(pd.Index(["passenger cars", "passenger car efficiency"]))
 
@@ -747,6 +762,48 @@ def build_energy_totals(
         )
         df.loc["BA"] = df.loc["BA"].combine_first(ratio * df.loc["RS"]).values
 
+    fill_missing_cooling(df)
+
+    return df
+
+
+def fill_missing_cooling(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Fill missing space cooling demand from the average share of space cooling
+    in the sectoral electricity consumption.
+
+    Space cooling is only reported in JRC-IDEES (EU27). For countries and years
+    without data, the electricity used for space cooling is estimated as the
+    average share of space cooling in the residential or services electricity
+    consumption of the countries with data. Total (all fuels) space cooling is
+    derived with the average ratio of total to electric space cooling.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Energy totals with MultiIndex (country, year). Modified in place.
+
+    Returns
+    -------
+    pd.DataFrame
+        Energy totals with filled space cooling columns.
+    """
+    for sector in ["residential", "services"]:
+        electricity = df[f"electricity {sector}"].replace(0, np.nan)
+        electric_cooling = df[f"electricity {sector} cooling"]
+        total_cooling = df[f"total {sector} cooling"]
+
+        share = electric_cooling.div(electricity).mean()
+        ratio = total_cooling.div(electric_cooling.replace(0, np.nan)).mean()
+        logger.debug(
+            f"{sector}: average fraction of electricity for cooling is {share:.3f}"
+        )
+
+        missing = df.index[electric_cooling.isna() | total_cooling.isna()]
+        filled = share * df.loc[missing, f"electricity {sector}"]
+        df.loc[missing, f"electricity {sector} cooling"] = filled
+        df.loc[missing, f"total {sector} cooling"] = ratio * filled
+
     return df
 
 
@@ -962,10 +1019,12 @@ def update_residential_from_eurostat(
         "total residential space": ("FC_OTH_HH_E_SH", "TOTAL"),
         "total residential water": ("FC_OTH_HH_E_WH", "TOTAL"),
         "total residential cooking": ("FC_OTH_HH_E_CK", "TOTAL"),
+        "total residential cooling": ("FC_OTH_HH_E_SC", "TOTAL"),
         "electricity residential": ("FC_OTH_HH_E", "E7000"),
         "electricity residential space": ("FC_OTH_HH_E_SH", "E7000"),
         "electricity residential water": ("FC_OTH_HH_E_WH", "E7000"),
         "electricity residential cooking": ("FC_OTH_HH_E_CK", "E7000"),
+        "electricity residential cooling": ("FC_OTH_HH_E_SC", "E7000"),
     }
 
     for nrg_name, (code, siec) in nrg_type.items():
@@ -1015,8 +1074,11 @@ def build_heating_efficiencies(
     """
 
     cols = idees.columns[
-        idees.columns.str.contains("space efficiency")
-        ^ idees.columns.str.contains("water efficiency")
+        (
+            idees.columns.str.contains("space efficiency")
+            ^ idees.columns.str.contains("water efficiency")
+        )
+        | idees.columns.str.contains("cooling efficiency")
     ]
 
     heating_efficiencies = pd.DataFrame(idees[cols])

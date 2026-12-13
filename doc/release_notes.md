@@ -5,6 +5,7 @@
 
 <!-- Upcoming Release -->
 <!-- ================= -->
+* Feature: New option `sector: cooling: enable` (disabled by default) to model space cooling of the residential and services sectors, supplied by air conditioners with a temperature-dependent efficiency. Annual demand comes from JRC-IDEES and Eurostat, the hourly profile from cooling degree hours. Requires an atlite version including [PyPSA/atlite#553](https://github.com/PyPSA/atlite/pull/553) ([#2486](https://github.com/PyPSA/pypsa-eur/pull/2486)).
 * Fix: The specific energy demand of printing and media reproduction no longer adds the useful energy on top of the final energy of the same processes. This lowers its electricity and low-temperature heat demand per tonne ([#2476](https://github.com/PyPSA/pypsa-eur/pull/2476)).
 
 * Fix: With `electricity: base_network: tyndp`, the load and generators of Luxembourg now attach to the node of the bidding zone DE-LU (LUG1). Before, they could attach to a virtual node with only a small link to Belgium, which led to load shedding.

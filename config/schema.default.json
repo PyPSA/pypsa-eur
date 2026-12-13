@@ -5227,6 +5227,73 @@
             }
           }
         },
+        "cooling": {
+          "description": "Configuration for `sector.cooling` settings.",
+          "properties": {
+            "enable": {
+              "default": false,
+              "description": "Add space cooling demand for the residential and services sectors, supplied by air conditioners. Existing electricity use for space cooling is removed from the electricity load.",
+              "type": "boolean"
+            },
+            "threshold": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Outdoor air temperature in \u00b0C above which there is space cooling demand, per sector. Hourly cooling degree hours above this threshold determine the shape of the cooling demand.",
+              "type": "object"
+            },
+            "threshold_by_country": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              "description": "Cooling thresholds in \u00b0C per country (two-letter code) and sector that override `threshold`, e.g. `{IT: {residential: 24.0, services: 22.0}}`. Countries not listed use `threshold`.",
+              "type": "object"
+            },
+            "distribute_by_degree_hours": {
+              "default": true,
+              "description": "Split national cooling demand across regions by population times annual cooling degree hours, so that hotter regions get a larger share. If false, split by population only, as for heating.",
+              "type": "boolean"
+            },
+            "thermal_inertia_hours": {
+              "default": 2.0,
+              "description": "Time constant in hours of an exponential moving average applied to the hourly cooling degree hours to represent the thermal inertia of buildings. Set to 0 to disable.",
+              "type": "number"
+            },
+            "indoor_temperature": {
+              "default": 24.0,
+              "description": "Indoor set-point temperature in \u00b0C used to approximate the EER of air conditioners.",
+              "type": "number"
+            },
+            "eer_approximation": {
+              "description": "Configuration for `sector.cooling.eer_approximation` settings.",
+              "properties": {
+                "carnot_efficiency": {
+                  "default": 0.45,
+                  "description": "Ratio of the real to the Carnot energy efficiency ratio (EER) of air conditioners.",
+                  "type": "number"
+                },
+                "delta_t_evaporator": {
+                  "default": 14.0,
+                  "description": "Temperature difference in K between indoor air and the evaporating refrigerant.",
+                  "type": "number"
+                },
+                "delta_t_condenser": {
+                  "default": 15.0,
+                  "description": "Temperature difference in K between the condensing refrigerant and outdoor air.",
+                  "type": "number"
+                },
+                "min_delta_t_lift": {
+                  "default": 20.0,
+                  "description": "Minimum temperature lift in K between evaporator and condenser, which caps the EER at low outdoor temperatures.",
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
         "cluster_heat_buses": {
           "default": true,
           "description": "Cluster residential and service heat buses in `prepare_sector_network.py <https://github.com/PyPSA/pypsa-eur-sec/blob/master/scripts/prepare_sector_network.py>`_ to one to save memory.",
@@ -7910,6 +7977,98 @@
           "default": false,
           "description": "Add a capacity reserve margin of a certain fraction above the peak demand to which renewable generators and storage do *not* contribute. Ignores network.",
           "type": "boolean"
+        }
+      }
+    },
+    "_CoolingConfig": {
+      "description": "Configuration for `sector.cooling` settings.",
+      "properties": {
+        "enable": {
+          "default": false,
+          "description": "Add space cooling demand for the residential and services sectors, supplied by air conditioners. Existing electricity use for space cooling is removed from the electricity load.",
+          "type": "boolean"
+        },
+        "threshold": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Outdoor air temperature in \u00b0C above which there is space cooling demand, per sector. Hourly cooling degree hours above this threshold determine the shape of the cooling demand.",
+          "type": "object"
+        },
+        "threshold_by_country": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "description": "Cooling thresholds in \u00b0C per country (two-letter code) and sector that override `threshold`, e.g. `{IT: {residential: 24.0, services: 22.0}}`. Countries not listed use `threshold`.",
+          "type": "object"
+        },
+        "distribute_by_degree_hours": {
+          "default": true,
+          "description": "Split national cooling demand across regions by population times annual cooling degree hours, so that hotter regions get a larger share. If false, split by population only, as for heating.",
+          "type": "boolean"
+        },
+        "thermal_inertia_hours": {
+          "default": 2.0,
+          "description": "Time constant in hours of an exponential moving average applied to the hourly cooling degree hours to represent the thermal inertia of buildings. Set to 0 to disable.",
+          "type": "number"
+        },
+        "indoor_temperature": {
+          "default": 24.0,
+          "description": "Indoor set-point temperature in \u00b0C used to approximate the EER of air conditioners.",
+          "type": "number"
+        },
+        "eer_approximation": {
+          "description": "Configuration for `sector.cooling.eer_approximation` settings.",
+          "properties": {
+            "carnot_efficiency": {
+              "default": 0.45,
+              "description": "Ratio of the real to the Carnot energy efficiency ratio (EER) of air conditioners.",
+              "type": "number"
+            },
+            "delta_t_evaporator": {
+              "default": 14.0,
+              "description": "Temperature difference in K between indoor air and the evaporating refrigerant.",
+              "type": "number"
+            },
+            "delta_t_condenser": {
+              "default": 15.0,
+              "description": "Temperature difference in K between the condensing refrigerant and outdoor air.",
+              "type": "number"
+            },
+            "min_delta_t_lift": {
+              "default": 20.0,
+              "description": "Minimum temperature lift in K between evaporator and condenser, which caps the EER at low outdoor temperatures.",
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "_CoolingEerApproximationConfig": {
+      "description": "Configuration for `sector.cooling.eer_approximation` settings.",
+      "properties": {
+        "carnot_efficiency": {
+          "default": 0.45,
+          "description": "Ratio of the real to the Carnot energy efficiency ratio (EER) of air conditioners.",
+          "type": "number"
+        },
+        "delta_t_evaporator": {
+          "default": 14.0,
+          "description": "Temperature difference in K between indoor air and the evaporating refrigerant.",
+          "type": "number"
+        },
+        "delta_t_condenser": {
+          "default": 15.0,
+          "description": "Temperature difference in K between the condensing refrigerant and outdoor air.",
+          "type": "number"
+        },
+        "min_delta_t_lift": {
+          "default": 20.0,
+          "description": "Minimum temperature lift in K between evaporator and condenser, which caps the EER at low outdoor temperatures.",
+          "type": "number"
         }
       }
     },
@@ -13331,6 +13490,73 @@
                     "type": "integer"
                   },
                   "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "cooling": {
+          "description": "Configuration for `sector.cooling` settings.",
+          "properties": {
+            "enable": {
+              "default": false,
+              "description": "Add space cooling demand for the residential and services sectors, supplied by air conditioners. Existing electricity use for space cooling is removed from the electricity load.",
+              "type": "boolean"
+            },
+            "threshold": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Outdoor air temperature in \u00b0C above which there is space cooling demand, per sector. Hourly cooling degree hours above this threshold determine the shape of the cooling demand.",
+              "type": "object"
+            },
+            "threshold_by_country": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              "description": "Cooling thresholds in \u00b0C per country (two-letter code) and sector that override `threshold`, e.g. `{IT: {residential: 24.0, services: 22.0}}`. Countries not listed use `threshold`.",
+              "type": "object"
+            },
+            "distribute_by_degree_hours": {
+              "default": true,
+              "description": "Split national cooling demand across regions by population times annual cooling degree hours, so that hotter regions get a larger share. If false, split by population only, as for heating.",
+              "type": "boolean"
+            },
+            "thermal_inertia_hours": {
+              "default": 2.0,
+              "description": "Time constant in hours of an exponential moving average applied to the hourly cooling degree hours to represent the thermal inertia of buildings. Set to 0 to disable.",
+              "type": "number"
+            },
+            "indoor_temperature": {
+              "default": 24.0,
+              "description": "Indoor set-point temperature in \u00b0C used to approximate the EER of air conditioners.",
+              "type": "number"
+            },
+            "eer_approximation": {
+              "description": "Configuration for `sector.cooling.eer_approximation` settings.",
+              "properties": {
+                "carnot_efficiency": {
+                  "default": 0.45,
+                  "description": "Ratio of the real to the Carnot energy efficiency ratio (EER) of air conditioners.",
+                  "type": "number"
+                },
+                "delta_t_evaporator": {
+                  "default": 14.0,
+                  "description": "Temperature difference in K between indoor air and the evaporating refrigerant.",
+                  "type": "number"
+                },
+                "delta_t_condenser": {
+                  "default": 15.0,
+                  "description": "Temperature difference in K between the condensing refrigerant and outdoor air.",
+                  "type": "number"
+                },
+                "min_delta_t_lift": {
+                  "default": 20.0,
+                  "description": "Minimum temperature lift in K between evaporator and condenser, which caps the EER at low outdoor temperatures.",
+                  "type": "number"
                 }
               }
             }

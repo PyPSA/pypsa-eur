@@ -118,12 +118,35 @@ long as the buffer is empty again at fixed hours, so that buildings cannot act
 as seasonal storage. Surplus heat, for example from waste heat in summer,
 can be vented so that heat supply never has to be curtailed.
 
+## Space cooling
+
+Space cooling of residential and services buildings is optional and enabled
+with `cooling: enable`. Annual cooling demand per country is the final
+energy for space cooling from JRC-IDEES, updated with the Eurostat household
+balances, times the ratio of useful to final energy. Countries without these
+data use the European average share of space cooling in the electricity
+consumption of each sector. Within a country, the annual demand is split
+across regions by population times annual cooling degree hours, so that
+hotter regions get a larger share (`cooling: distribute_by_degree_hours`).
+The hourly shape follows cooling degree hours `max(0, T - threshold)`,
+computed for every weather grid cell and weighted by population, with a short
+moving average for the thermal inertia of buildings. The thresholds can be
+set per country (`cooling: threshold_by_country`); other countries use the
+European default.
+
+Cooling is supplied by **air conditioners**, whose energy efficiency ratio
+falls as the outdoor temperature rises, approximated as a fraction of the
+Carnot efficiency. The electricity that supplied space cooling in the
+historical load data is removed from the electricity demand to avoid counting
+it twice.
+
 ## Further reading
 
 - Rules: [build_daily_heat_demand][], [build_hourly_heat_demand][],
+  [build_cooling_profiles][],
   [build_district_heat_share][], [build_cop_profiles][build_cop_profiles.run],
   [build_central_heating_temperature_profiles][build_central_heating_temperature_profiles.run],
   [build_ptes_operations][build_ptes_operations.run],
   [build_ates_potentials][], [build_retro_cost][], [build_solar_thermal_profiles][]
 - Configuration: [sector](../configuration.md#sector_cf), in particular
-  `district_heating`, `heat_pump_sources`, `ttes` and `retrofitting`
+  `district_heating`, `heat_pump_sources`, `ttes`, `retrofitting` and `cooling`

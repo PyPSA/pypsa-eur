@@ -136,6 +136,15 @@ if __name__ == "__main__":
                 .unstack(level=1)
             )
             dfs.append(align_basis(solar_thermal, "solar-thermal", sns))
+        if snakemake.input.hourly_cooling_demand_total:
+            cooling_demand = (
+                xr.open_dataset(snakemake.input.hourly_cooling_demand_total)
+                .to_dataframe()
+                .unstack(level=1)
+            )
+            # regions without cooling degree hours carry no information
+            cooling_demand = cooling_demand.loc[:, cooling_demand.sum() > 0]
+            dfs.append(align_basis(cooling_demand, "cooling-demand", sns))
 
         if not dfs:
             raise ValueError(

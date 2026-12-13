@@ -804,6 +804,20 @@ sector:
       restriction_time:
       - 10
       - 22
+  cooling:
+    enable: false
+    threshold:
+      residential: 22.0
+      services: 20.0
+    threshold_by_country: {}
+    distribute_by_degree_hours: true
+    thermal_inertia_hours: 2.0
+    indoor_temperature: 24.0
+    eer_approximation:
+      carnot_efficiency: 0.45
+      delta_t_evaporator: 14.0
+      delta_t_condenser: 15.0
+      min_delta_t_lift: 20.0
   cluster_heat_buses: true
   heat_demand_cutout: default
   bev_dsm_restriction_value: 0.8

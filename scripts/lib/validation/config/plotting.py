@@ -794,6 +794,13 @@ _TECH_COLORS: dict[str, str] = {
     "aquifer thermal energy storage": "#6d00fc",
     "aquifer thermal energy storage charger": "#6d00fc",
     "aquifer thermal energy storage discharger": "#6d00fc",
+    # space cooling
+    "cooling": "#2c7fb8",
+    "residential cooling": "#41b6c4",
+    "services cooling": "#7fcdbb",
+    "air conditioner": "#225ea8",
+    "residential air conditioner": "#1d91c0",
+    "services air conditioner": "#5aa9d6",
     # heat demand
     "Heat load": "#cc1f1f",
     "heat": "#cc1f1f",

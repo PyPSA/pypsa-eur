@@ -6,7 +6,7 @@ Add the sector-coupling components to the network: demand and supply technologie
 
 Starting from the electricity network, the script adds carrier buses, CO2
 tracking and conventional generation, then the sectors enabled in the
-configuration: land transport, heating, biomass, ammonia, methanol, industry,
+configuration: land transport, heating, space cooling, biomass, ammonia, methanol, industry,
 shipping, aviation, waste heat and agriculture. Optional infrastructure follows:
 hydrogen and gas networks, direct air capture, a CO2 network, Allam cycle gas
 turbines, electricity and gas distribution grids, enhanced geothermal and
@@ -1777,6 +1777,9 @@ def insert_electricity_distribution_grid(
 
     mchp = n.links.index[n.links.carrier.str.contains("micro gas")]
     n.links.loc[mchp, "bus1"] += " low voltage"
+
+    acs = n.links.index[n.links.carrier.str.contains("air conditioner")]
+    n.links.loc[acs, "bus1"] += " low voltage"
 
     # set existing solar to cost of utility cost rather the 50-50 rooftop-utility
     solar = n.generators.index[n.generators.carrier == "solar"]
@@ -3902,6 +3905,171 @@ def add_heat(
                     capital_cost=capital_cost[strength]
                     * options["retrofitting"]["cost_factor"],
                 )
+
+
+def distribute_by_degree_hours(totals: pd.Series, degree_hours: pd.Series) -> pd.Series:
+    """
+    Redistribute national totals across a country's nodes in proportion to
+    their population-weighted annual cooling degree hours.
+
+    The national total, the sum over the country's nodes, stays the same.
+    Countries without any cooling degree hours keep the original split.
+
+    Parameters
+    ----------
+    totals : pd.Series
+        Annual demand per node, split by population (index: nodes starting
+        with the two-letter country code).
+    degree_hours : pd.Series
+        Annual population-weighted cooling degree hours per node.
+
+    Returns
+    -------
+    pd.Series
+        Annual demand per node.
+    """
+    country = totals.index.str[:2]
+    national = totals.groupby(country).transform("sum")
+    weight = degree_hours.reindex(totals.index).fillna(0.0)
+    national_weight = weight.groupby(country).transform("sum")
+    share = (weight / national_weight).where(national_weight > 0)
+    population_share = totals / national.where(national > 0)
+    share = share.fillna(population_share).fillna(0.0)
+    return national * share
+
+
+def add_cooling(
+    n: pypsa.Network,
+    costs: pd.DataFrame,
+    hourly_cooling_demand_file: str,
+    cooling_eer_file: str,
+    pop_weighted_energy_totals: pd.DataFrame,
+    heating_efficiencies: pd.DataFrame,
+    nodes: pd.Index,
+    distribute_by_cooling_degree_hours: bool = False,
+) -> None:
+    """
+    Add space cooling demand for the residential and services sectors, met by
+    air conditioners.
+
+    Annual useful cooling demand is the final energy for space cooling times
+    the ratio of useful to final energy from JRC-IDEES. It is distributed in
+    time with the hourly cooling degree hour profile of each node. The
+    electricity that historically supplied space cooling is already part of
+    the electricity load; it is distributed with the same profile and
+    subtracted from the electricity load to avoid double counting. Optionally,
+    national totals are split across nodes by population times annual cooling
+    degree hours instead of by population only.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network container object, modified in-place.
+    costs : pd.DataFrame
+        Technology costs, must contain "decentral air conditioner".
+    hourly_cooling_demand_file : str
+        Path to netCDF file with hourly cooling degree hours per sector and node.
+    cooling_eer_file : str
+        Path to netCDF file with the energy efficiency ratio (EER) of air
+        conditioners per node.
+    pop_weighted_energy_totals : pd.DataFrame
+        Population-weighted energy totals per node with columns
+        "total {sector} cooling" and "electricity {sector} cooling" in TWh.
+    heating_efficiencies : pd.DataFrame
+        Ratios of useful to final energy per country, including
+        "total {sector} cooling efficiency".
+    nodes : pd.Index
+        Nodes at which to add cooling demand.
+    distribute_by_cooling_degree_hours : bool, optional
+        Split national totals across nodes by population-weighted annual
+        cooling degree hours instead of by population, by default False.
+    """
+    logger.info("Add space cooling")
+
+    cooling_shape = (
+        xr.open_dataset(hourly_cooling_demand_file).to_dataframe().unstack(level=1)
+    )
+
+    eer = (
+        xr.open_dataarray(cooling_eer_file)
+        .to_pandas()
+        .reindex(index=n.snapshots)[nodes]
+    )
+
+    electric_nodes = n.loads.index[n.loads.carrier == "electricity"]
+
+    costs_name = "decentral air conditioner"
+
+    for sector in ["residential", "services"]:
+        name = f"{sector} cooling"
+
+        # normalise to an annual profile; nodes without cooling degree hours get none
+        degree_hours = cooling_shape[name][nodes]
+        profile = degree_hours.div(degree_hours.sum()).fillna(0.0)
+
+        total = pop_weighted_energy_totals.loc[nodes, f"total {name}"]
+        electricity = pop_weighted_energy_totals.loc[nodes, f"electricity {name}"]
+        if distribute_by_cooling_degree_hours:
+            total = distribute_by_degree_hours(total, degree_hours.sum())
+            electricity = distribute_by_degree_hours(electricity, degree_hours.sum())
+
+        efficiency = nodes.str[:2].map(
+            heating_efficiencies[f"total {sector} cooling efficiency"]
+        )
+        useful_demand = total * efficiency
+        cooling_demand = profile.multiply(useful_demand) * 1e6
+
+        electric_cooling = profile.multiply(electricity) * 1e6
+
+        # remove electricity that historically supplied space cooling
+        to_subtract = electric_cooling[nodes.intersection(electric_nodes)]
+        static = to_subtract.columns.difference(n.loads_t.p_set.columns)
+        for load in static:
+            n.loads_t.p_set[load] = n.loads.at[load, "p_set"]
+        n.loads_t.p_set[to_subtract.columns] -= to_subtract.loc[n.snapshots]
+
+        n.add("Carrier", name)
+
+        n.add(
+            "Bus",
+            nodes + f" {name}",
+            location=nodes,
+            carrier=name,
+            unit="MWh_th",
+        )
+
+        n.add(
+            "Load",
+            nodes,
+            suffix=f" {name}",
+            bus=nodes + f" {name}",
+            carrier=name,
+            p_set=cooling_demand.loc[n.snapshots],
+        )
+
+        # p_nom in cooling capacity, analogous to heat pumps
+        n.add(
+            "Link",
+            nodes,
+            suffix=f" {sector} air conditioner",
+            bus0=nodes + f" {name}",
+            bus1=nodes,
+            carrier=f"{sector} air conditioner",
+            efficiency=1 / eer.clip(lower=0.001),
+            capital_cost=costs.at[costs_name, "capital_cost"],
+            p_nom_extendable=True,
+            p_min_pu=-1,
+            p_max_pu=0,
+            lifetime=costs.at[costs_name, "lifetime"],
+        )
+
+    p_set = n.loads_t.p_set
+    negative = p_set[p_set.columns.intersection(electric_nodes)].lt(0).any()
+    if negative.any():
+        logger.warning(
+            "Electricity load becomes negative after subtracting space cooling "
+            f"electricity at nodes: {negative.index[negative].tolist()}"
+        )
 
 
 def add_methanol(
@@ -7316,6 +7484,20 @@ def main(
             spatial=spatial,
             options=options,
             current_horizon=current_horizon,
+        )
+
+    if options["cooling"]["enable"]:
+        add_cooling(
+            n=n,
+            costs=costs,
+            hourly_cooling_demand_file=inputs.hourly_cooling_demand_total,
+            cooling_eer_file=inputs.cooling_eer_profiles,
+            pop_weighted_energy_totals=pop_weighted_energy_totals,
+            heating_efficiencies=heating_efficiencies,
+            nodes=pop_layout.index,
+            distribute_by_cooling_degree_hours=options["cooling"][
+                "distribute_by_degree_hours"
+            ],
         )
 
     if options["biomass"]:

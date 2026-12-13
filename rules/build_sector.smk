@@ -210,6 +210,33 @@ rule build_temperature_profiles:
         scripts("build_temperature_profiles.py")
 
 
+rule build_cooling_profiles:
+    """Builds hourly space cooling demand and air conditioner efficiency profiles per region."""
+    input:
+        pop_layout=resources("pop_layout_total.nc"),
+        onshore_regions=resources("onshore_regions.geojson"),
+        temp_air_total=resources("temp_air_total.nc"),
+        cutout=lambda w: input_cutout(
+            w, config_provider("sector", "heat_demand_cutout")(w)
+        ),
+    output:
+        cooling_demand=resources("hourly_cooling_demand_total.nc"),
+        cooling_eer=resources("cooling_eer_profiles_total.nc"),
+    log:
+        logs("build_cooling_profiles_total.log"),
+    benchmark:
+        benchmarks("build_cooling_profiles_total")
+    threads: 8
+    resources:
+        mem_mb=20000,
+    params:
+        snapshots=config_provider("snapshots"),
+        drop_leap_day=config_provider("enable", "drop_leap_day"),
+        cooling=config_provider("sector", "cooling"),
+    script:
+        scripts("build_cooling_profiles.py")
+
+
 rule build_central_heating_temperature_profiles:
     """Approximates district heating forward and return temperature profiles from air temperature."""
     input:
@@ -1658,6 +1685,12 @@ rule time_aggregation:
             resources("solar_thermal_total.nc")
             if config_provider("sector", "enabled")(w)
             and config_provider("sector", "solar_thermal")(w)
+            else []
+        ),
+        hourly_cooling_demand_total=lambda w: (
+            resources("hourly_cooling_demand_total.nc")
+            if config_provider("sector", "enabled")(w)
+            and config_provider("sector", "cooling", "enable")(w)
             else []
         ),
         # TODO: add cop and transport profiles, search for others in prepare_sectcor (like master considers them) 

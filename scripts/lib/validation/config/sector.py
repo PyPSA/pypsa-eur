@@ -158,6 +158,60 @@ class _ResidentialHeatConfig(BaseModel):
     )
 
 
+class _CoolingEerApproximationConfig(BaseModel):
+    """Configuration for `sector.cooling.eer_approximation` settings."""
+
+    carnot_efficiency: float = Field(
+        0.45,
+        description="Ratio of the real to the Carnot energy efficiency ratio (EER) of air conditioners.",
+    )
+    delta_t_evaporator: float = Field(
+        14.0,
+        description="Temperature difference in K between indoor air and the evaporating refrigerant.",
+    )
+    delta_t_condenser: float = Field(
+        15.0,
+        description="Temperature difference in K between the condensing refrigerant and outdoor air.",
+    )
+    min_delta_t_lift: float = Field(
+        20.0,
+        description="Minimum temperature lift in K between evaporator and condenser, which caps the EER at low outdoor temperatures.",
+    )
+
+
+class _CoolingConfig(BaseModel):
+    """Configuration for `sector.cooling` settings."""
+
+    enable: bool = Field(
+        False,
+        description="Add space cooling demand for the residential and services sectors, supplied by air conditioners. Existing electricity use for space cooling is removed from the electricity load.",
+    )
+    threshold: dict[str, float] = Field(
+        default_factory=lambda: {"residential": 22.0, "services": 20.0},
+        description="Outdoor air temperature in °C above which there is space cooling demand, per sector. Hourly cooling degree hours above this threshold determine the shape of the cooling demand.",
+    )
+    threshold_by_country: dict[str, dict[str, float]] = Field(
+        default_factory=dict,
+        description="Cooling thresholds in °C per country (two-letter code) and sector that override `threshold`, e.g. `{IT: {residential: 24.0, services: 22.0}}`. Countries not listed use `threshold`.",
+    )
+    distribute_by_degree_hours: bool = Field(
+        True,
+        description="Split national cooling demand across regions by population times annual cooling degree hours, so that hotter regions get a larger share. If false, split by population only, as for heating.",
+    )
+    thermal_inertia_hours: float = Field(
+        2.0,
+        description="Time constant in hours of an exponential moving average applied to the hourly cooling degree hours to represent the thermal inertia of buildings. Set to 0 to disable.",
+    )
+    indoor_temperature: float = Field(
+        24.0,
+        description="Indoor set-point temperature in °C used to approximate the EER of air conditioners.",
+    )
+    eer_approximation: _CoolingEerApproximationConfig = Field(
+        default_factory=_CoolingEerApproximationConfig,
+        description="Parameters of the approximation of the air conditioner energy efficiency ratio (EER) from outdoor air temperature.",
+    )
+
+
 class _RetrofittingConfig(BaseModel):
     """Configuration for `sector.retrofitting` settings."""
 
@@ -590,6 +644,11 @@ class SectorConfig(BaseModel):
     residential_heat: _ResidentialHeatConfig = Field(
         default_factory=_ResidentialHeatConfig,
         description="Residential heat configuration.",
+    )
+
+    cooling: _CoolingConfig = Field(
+        default_factory=_CoolingConfig,
+        description="Space cooling configuration.",
     )
 
     cluster_heat_buses: bool = Field(
