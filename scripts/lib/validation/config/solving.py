@@ -279,10 +279,10 @@ class _SolverConfig(BaseModel):
 class _CheckObjectiveConfig(BaseModel):
     """Configuration for `solving.check_objective` settings."""
 
-    enable: bool = Field(False, description="Enable objective value checking.")
+    enable: bool = Field(False, description="Enable total system cost checking.")
     expected_value: float | dict[int, float] | None = Field(
         None,
-        description="Expected objective value. A single value for single-solve modes, or a mapping of planning horizon to value for myopic foresight.",
+        description="Expected total system cost, i.e. the sum of capital and operational expenditure from `n.statistics`. A single value for single-solve modes, or a mapping of planning horizon to value for myopic foresight.",
     )
     atol: float = Field(10_000, description="Absolute tolerance.")
     rtol: float = Field(0.001, description="Relative tolerance.")
@@ -462,7 +462,7 @@ class SolvingConfig(BaseModel):
         128000,
         description="Estimated maximum memory requirement for solving networks (MB).",
     )
-    memory_logging_frequency: int = Field(
+    mem_logging_frequency: int = Field(
         5, description="Interval in seconds at which memory usage is logged."
     )
     runtime: str = Field("48h", description="Runtime in humanfriendly style.")

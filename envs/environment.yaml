@@ -5,7 +5,7 @@ channels:
 - gurobi
 - nodefaults
 dependencies:
-- atlite >=0.3,!=0.5.0
+- atlite >=0.8
 - bokeh >=3.8.0
 - cartopy >=0.25.0
 - copernicusmarine >=2.2.4
@@ -26,7 +26,7 @@ dependencies:
 - ipython >=9.7.0
 - jpype1 >=1.6.0
 - libgdal-netcdf >=3.10.3
-- linopy >=0.8,<0.9
+- linopy >=0.8
 - lxml >=6.0.2
 - matplotlib >=3.10.7
 - memory_profiler >=0.61.0
@@ -41,10 +41,11 @@ dependencies:
 - python-dotenv >=1.0
 - proj >=9.6.2
 - pydeck >0.6
-- pypsa >=0.35.2
+- pypsa >=1.1
 - pyscipopt >=5.6.0
+- scip <10.1
 - pytables >=3.10.2
-- python >=3.12
+- python >=3.12,<3.14
 - pytz >=2025.2
 - pyxlsb >=1.0.10
 - rasterio >=1.4.3
@@ -59,7 +60,7 @@ dependencies:
 - snakemake-storage-plugin-http >=0.3
 - tenacity >=9.1.2
 - tqdm >=4.67.1
-- tsam >=2.3.1
+- tsam >=4
 - xarray >=2026.1
 - xlrd >=2.0.2
 - yaml >=0.2.5

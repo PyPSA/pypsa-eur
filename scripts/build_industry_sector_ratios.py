@@ -988,14 +988,11 @@ def pulp_paper_printing(idees_dir: str, year: int) -> pd.DataFrame:
 
     sel = ["Lighting", "Air compressors", "Motor drives", "Fans and pumps"]
     df.loc["elec", sector] += s_fec[sel].sum()
-    df.loc["elec", sector] += s_ued[sel].sum()
 
     df.loc["heat", sector] += s_fec["Low-enthalpy heat"]
-    df.loc["heat", sector] += s_ued["Low-enthalpy heat"]
 
     # Industry-specific
     df.loc["elec", sector] += s_fec["Printing and publishing"]
-    df.loc["elec", sector] += s_ued["Printing and publishing"]
 
     s_out = idees["out"][10:11]
     assert sector in str(s_out.index)

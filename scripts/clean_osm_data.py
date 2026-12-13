@@ -343,7 +343,7 @@ def _split_cells(df: pd.DataFrame, cols: Sequence[str] = ("voltage",)) -> pd.Dat
 
     # Split cells and create new rows
     x = df.assign(**{col: df[col].str.split(";") for col in cols})
-    x = x.explode(cols, ignore_index=True)
+    x = x.explode(list(cols), ignore_index=True)
 
     # Count the number of splits associated with each original ID
     num_splits = x.groupby("id").size().to_dict()

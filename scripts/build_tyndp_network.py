@@ -203,11 +203,13 @@ def build_buses(
     )
     buses = gpd.GeoDataFrame(buses, geometry="geometry", crs=geo_crs)
 
-    # Assume the same coordinates for all LU buses
+    # Assume the same coordinates for all LU buses; only LUG1 (the bidding zone
+    # DE-LU) is a substation, so that it gets the region, load and generators
     if "LU" in countries:
         buses.loc["LUB1"] = buses.loc["LUB1"].fillna(buses.loc["LUG1"])
         buses.loc["LUF1"] = buses.loc["LUF1"].fillna(buses.loc["LUG1"])
         buses.loc["LUV1"] = buses.loc["LUV1"].fillna(buses.loc["LUG1"])
+        buses.loc[["LUB1", "LUF1", "LUV1"], "symbol"] = "Virtual node"
 
     # Manually add Italian virtual nodes  # TODO Refine assumptions
     if "IT" in countries:
