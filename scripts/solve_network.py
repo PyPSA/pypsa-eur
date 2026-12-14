@@ -25,7 +25,6 @@ import sys
 from functools import partial
 from typing import Any
 
-import linopy
 import numpy as np
 import pandas as pd
 import pypsa
@@ -250,8 +249,10 @@ def add_carbon_constraint(n: pypsa.Network, snapshots: pd.DatetimeIndex) -> None
             last_i = last.set_index([last.index, last.timestep]).index
             final_e = n.model["Store-e"].loc[last_i, stores.index]
             time_valid = int(glc.loc["investment_period"])
-            time_i = pd.IndexSlice[time_valid, :]
-            lhs = final_e.loc[time_i, :] - final_e.shift(snapshot=1).loc[time_i, :]
+            time_i = np.flatnonzero(last.index == time_valid)
+            lhs = final_e.isel(snapshot=time_i).sum("snapshot")
+            if time_i[0] > 0:
+                lhs -= final_e.isel(snapshot=time_i - 1).sum("snapshot")
 
             rhs = glc.constant
             n.model.add_constraints(
@@ -276,9 +277,9 @@ def add_carbon_budget_constraint(n: pypsa.Network, snapshots: pd.DatetimeIndex) 
             last_i = last.set_index([last.index, last.timestep]).index
             final_e = n.model["Store-e"].loc[last_i, stores.index]
             time_valid = int(glc.loc["investment_period"])
-            time_i = pd.IndexSlice[time_valid, :]
+            time_i = np.flatnonzero(last.index == time_valid)
             weighting = n.investment_period_weightings.loc[time_valid, "years"]
-            lhs = final_e.loc[time_i, :] * weighting
+            lhs = final_e.isel(snapshot=time_i).sum("snapshot") * weighting
 
             rhs = glc.constant
             n.model.add_constraints(
@@ -355,13 +356,14 @@ def add_retrofit_gas_boiler_constraint(
 
     dispatch = n.model["Link-p"]
     active = get_activity_mask(n, c, snapshots, gas_i)
-    rhs = rhs[active]
     p_gas = dispatch.sel(name=gas_i)
-    p_h2 = dispatch.sel(name=h2_i)
+    p_h2 = dispatch.sel(name=h2_i).assign_coords(name=gas_i)
 
     lhs = p_gas + p_h2
+    rhs = p_gas.labels.copy(data=rhs.values)
+    mask = p_gas.labels.copy(data=active.values)
 
-    n.model.add_constraints(lhs == rhs, name="gas_retrofit")
+    n.model.add_constraints(lhs == rhs, name="gas_retrofit", mask=mask)
 
 
 def enforce_autarky(n: pypsa.Network, only_crossborder: bool = False) -> None:
@@ -923,30 +925,27 @@ def add_TES_energy_to_power_ratio_constraints(n: pypsa.Network) -> None:
         indices_charger_p_nom_extendable, "energy to power ratio"
     ].values
 
-    linear_expr_list = []
-    for charger, tes, energy_to_power_value in zip(
+    for charger, tes in zip(
         indices_charger_p_nom_extendable,
         indices_stores_e_nom_extendable,
-        energy_to_power_ratio_values,
         strict=True,
     ):
-        charger_var = n.model["Link-p_nom"].loc[charger]
         if not tes == charger.replace(" charger", ""):
             # e.g. "DE0 0 urban central water tanks charger-2050" -> "DE0 0 urban central water tanks-2050"
             raise RuntimeError(
                 f"Charger {charger} and TES {tes} do not match. "
                 "Ensure that the charger and TES are in the same location and refer to the same technology."
             )
-        store_var = n.model["Store-e_nom"].loc[tes]
-        linear_expr = store_var - energy_to_power_value * charger_var
-        linear_expr_list.append(linear_expr)
 
-    # Merge the individual expressions
-    merged_expr = linopy.expressions.merge(
-        linear_expr_list, dim="Store-ext, Link-ext", cls=type(linear_expr_list[0])
+    store_var = n.model["Store-e_nom"].loc[indices_stores_e_nom_extendable]
+    charger_var = (
+        n.model["Link-p_nom"]
+        .loc[indices_charger_p_nom_extendable]
+        .assign_coords(name=indices_stores_e_nom_extendable)
     )
+    lhs = store_var - energy_to_power_ratio_values * charger_var
 
-    n.model.add_constraints(merged_expr == 0, name="TES_energy_to_power_ratio")
+    n.model.add_constraints(lhs == 0, name="TES_energy_to_power_ratio")
 
 
 def add_TES_charger_ratio_constraints(n: pypsa.Network) -> None:
@@ -1010,7 +1009,9 @@ def add_TES_charger_ratio_constraints(n: pypsa.Network) -> None:
     eff_discharger = n.links.efficiency[indices_discharger_p_nom_extendable].values
     lhs = (
         n.model["Link-p_nom"].loc[indices_charger_p_nom_extendable]
-        - n.model["Link-p_nom"].loc[indices_discharger_p_nom_extendable]
+        - n.model["Link-p_nom"]
+        .loc[indices_discharger_p_nom_extendable]
+        .assign_coords(name=indices_charger_p_nom_extendable)
         * eff_discharger
     )
 
@@ -1034,7 +1035,8 @@ def add_battery_constraints(n: pypsa.Network) -> None:
     eff = n.links.efficiency[dischargers_ext].values
     lhs = (
         n.model["Link-p_nom"].loc[chargers_ext]
-        - n.model["Link-p_nom"].loc[dischargers_ext] * eff
+        - n.model["Link-p_nom"].loc[dischargers_ext].assign_coords(name=chargers_ext)
+        * eff
     )
 
     n.model.add_constraints(lhs == 0, name="Link-charger_ratio")
@@ -1050,7 +1052,7 @@ def add_lossy_bidirectional_link_constraints(n: pypsa.Network) -> None:
     ).index
     forwards = backwards.str.replace("-reversed", "")
     lhs = n.model["Link-p_nom"].loc[backwards]
-    rhs = n.model["Link-p_nom"].loc[forwards]
+    rhs = n.model["Link-p_nom"].loc[forwards].assign_coords(name=backwards)
     n.model.add_constraints(lhs == rhs, name="Link-bidirectional_sync")
 
 
@@ -1123,7 +1125,8 @@ def add_pipe_retrofit_constraint(n: pypsa.Network) -> None:
 
     config = n.config
     CH4_per_H2 = 1 / config["sector"]["H2_retrofit_capacity_per_CH4"]
-    lhs = p_nom.loc[gas_pipes_i] + CH4_per_H2 * p_nom.loc[h2_retrofitted_i]
+    h2_retrofitted = p_nom.loc[h2_retrofitted_i].assign_coords(name=gas_pipes_i)
+    lhs = p_nom.loc[gas_pipes_i] + CH4_per_H2 * h2_retrofitted
     rhs = n.links.p_nom[gas_pipes_i]
     n.model.add_constraints(lhs == rhs, name="Link-pipe_retrofit")
 
@@ -1600,7 +1603,7 @@ if __name__ == "__main__":
     ]:
         labels = n.model.compute_infeasibilities()
         logger.info(f"Labels:\n{labels}")
-        n.model.print_infeasibilities()
+        logger.info(n.model.constraints.format_labels(labels))
         raise RuntimeError("Solving status 'infeasible'. Infeasibilities computed.")
 
     if status == SolverStatus.warning:
