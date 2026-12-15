@@ -268,6 +268,10 @@ rule compose_network:
         lines=config_provider("lines"),
         links=config_provider("links"),
         transmission_losses=config_provider("solving", "options", "transmission_losses"),
+        rolling_horizon=config_provider("solving", "options", "rolling_horizon"),
+        operations_rolling_horizon=config_provider(
+            "solving", "operations", "rolling_horizon"
+        ),
         industry=config_provider("industry"),
         countries=config_provider("countries"),
         snapshots=config_provider("snapshots"),

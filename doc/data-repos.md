@@ -159,6 +159,13 @@ New data should generally not be added to the data, but externally retrieved in 
 - **License:** [custom](https://www.iaea.org/about/terms-of-use)
 - **Description:** Country-level nuclear power plant availability factors.
 
+`data/biomass_availability.csv` and `data/waste_availability.csv`
+
+- **Source:** Eurostat, `nrg_bal_peh` (electricity and derived heat production by type of fuel) and `nrg_inf_epcrw` (renewables and wastes' electricity production capacities), downloaded on 13 December 2026
+- **Link:** https://doi.org/10.2908/NRG_BAL_PEH, https://doi.org/10.2908/NRG_INF_EPCRW
+- **License:** [custom](https://web.archive.org/web/20240923005932/https://ec.europa.eu/eurostat/about-us/policies/copyright)
+- **Description:** Country-level availability of biomass and waste power plants per year, computed as gross electricity production (`nrg_bal_peh`, `nrg_bal` `GEP`, GWh) divided by net maximum electrical capacity at the end of the year (`nrg_inf_epcrw`, `plant_tec` `CAP_NET_ELC`, MW) times the hours of the year. Biomass: SIEC `R5110-5150_W6000RI` and `R5300` over `R5100` and `R5300`. Waste: `W6100`, `W6210` and `W6220` over `W6000`. Cells are empty where the ratio is above 1, where there is generation without capacity, for GB from 2020 and where data are missing.
+
 `data/industry_heat_temperature_shares.csv`
 
 - **Source:** Fleiter et al. (2025), supplementary data, sheet `Industry_ESC_FEC`; own estimates for subsectors not covered, with sources per row

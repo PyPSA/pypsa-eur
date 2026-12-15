@@ -846,6 +846,78 @@
           },
           "description": "For any carrier/technology overwrite attributes as listed below.",
           "type": "object"
+        },
+        "biomass": {
+          "additionalProperties": true,
+          "description": "Generator attributes of one conventional carrier.",
+          "properties": {
+            "e_sum_min_pu": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Minimum generation of each existing generator as share of its capacity times the modelled hours, i.e. `e_sum_min = e_sum_min_pu * p_nom * sum of generator snapshot weightings`. A number, or the path to a country table with years as columns (`data/...`), from which the column of the weather year is used, else the last column. Applies to non-extendable generators in electricity-only runs with overnight foresight and without rolling horizon, and is reduced to what the generator can produce under its `p_max_pu`."
+            },
+            "e_sum_max_pu": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Maximum generation of each existing generator as share of its capacity times the modelled hours, i.e. `e_sum_max = e_sum_max_pu * p_nom * sum of generator snapshot weightings`. Same options and scope as `e_sum_min_pu`, and raised to what the generator must produce under its `p_min_pu`."
+            }
+          }
+        },
+        "waste": {
+          "additionalProperties": true,
+          "description": "Generator attributes of one conventional carrier.",
+          "properties": {
+            "e_sum_min_pu": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Minimum generation of each existing generator as share of its capacity times the modelled hours, i.e. `e_sum_min = e_sum_min_pu * p_nom * sum of generator snapshot weightings`. A number, or the path to a country table with years as columns (`data/...`), from which the column of the weather year is used, else the last column. Applies to non-extendable generators in electricity-only runs with overnight foresight and without rolling horizon, and is reduced to what the generator can produce under its `p_max_pu`."
+            },
+            "e_sum_max_pu": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Maximum generation of each existing generator as share of its capacity times the modelled hours, i.e. `e_sum_max = e_sum_max_pu * p_nom * sum of generator snapshot weightings`. Same options and scope as `e_sum_min_pu`, and raised to what the generator must produce under its `p_min_pu`."
+            }
+          }
         }
       }
     },
@@ -7787,6 +7859,42 @@
         }
       }
     },
+    "_CarrierConfig": {
+      "additionalProperties": true,
+      "description": "Generator attributes of one conventional carrier.",
+      "properties": {
+        "e_sum_min_pu": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Minimum generation of each existing generator as share of its capacity times the modelled hours, i.e. `e_sum_min = e_sum_min_pu * p_nom * sum of generator snapshot weightings`. A number, or the path to a country table with years as columns (`data/...`), from which the column of the weather year is used, else the last column. Applies to non-extendable generators in electricity-only runs with overnight foresight and without rolling horizon, and is reduced to what the generator can produce under its `p_max_pu`."
+        },
+        "e_sum_max_pu": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Maximum generation of each existing generator as share of its capacity times the modelled hours, i.e. `e_sum_max = e_sum_max_pu * p_nom * sum of generator snapshot weightings`. Same options and scope as `e_sum_min_pu`, and raised to what the generator must produce under its `p_min_pu`."
+        }
+      }
+    },
     "_CheckObjectiveConfig": {
       "description": "Configuration for `solving.check_objective` settings.",
       "properties": {
@@ -12645,6 +12753,78 @@
           },
           "description": "For any carrier/technology overwrite attributes as listed below.",
           "type": "object"
+        },
+        "biomass": {
+          "additionalProperties": true,
+          "description": "Generator attributes of one conventional carrier.",
+          "properties": {
+            "e_sum_min_pu": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Minimum generation of each existing generator as share of its capacity times the modelled hours, i.e. `e_sum_min = e_sum_min_pu * p_nom * sum of generator snapshot weightings`. A number, or the path to a country table with years as columns (`data/...`), from which the column of the weather year is used, else the last column. Applies to non-extendable generators in electricity-only runs with overnight foresight and without rolling horizon, and is reduced to what the generator can produce under its `p_max_pu`."
+            },
+            "e_sum_max_pu": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Maximum generation of each existing generator as share of its capacity times the modelled hours, i.e. `e_sum_max = e_sum_max_pu * p_nom * sum of generator snapshot weightings`. Same options and scope as `e_sum_min_pu`, and raised to what the generator must produce under its `p_min_pu`."
+            }
+          }
+        },
+        "waste": {
+          "additionalProperties": true,
+          "description": "Generator attributes of one conventional carrier.",
+          "properties": {
+            "e_sum_min_pu": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Minimum generation of each existing generator as share of its capacity times the modelled hours, i.e. `e_sum_min = e_sum_min_pu * p_nom * sum of generator snapshot weightings`. A number, or the path to a country table with years as columns (`data/...`), from which the column of the weather year is used, else the last column. Applies to non-extendable generators in electricity-only runs with overnight foresight and without rolling horizon, and is reduced to what the generator can produce under its `p_max_pu`."
+            },
+            "e_sum_max_pu": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Maximum generation of each existing generator as share of its capacity times the modelled hours, i.e. `e_sum_max = e_sum_max_pu * p_nom * sum of generator snapshot weightings`. Same options and scope as `e_sum_min_pu`, and raised to what the generator must produce under its `p_min_pu`."
+            }
+          }
         }
       }
     },

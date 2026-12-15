@@ -10,7 +10,9 @@ plants from [build_powerplants][] are aggregated per bus and carrier
 (optionally by efficiency class) and attached as conventional generators with
 fuel costs, efficiencies and emissions from the cost assumptions; hydro plants
 become run-of-river generators, reservoir and pumped hydro storage units with
-inflow from [build_hydro_profile][]. Wind and solar generators are added with
+inflow from [build_hydro_profile][]. Annual generation limits of existing
+conventional generators can be set as shares of their capacity times the
+modelled hours, clipped to what the plants can and must produce. Wind and solar generators are added with
 the profiles from [build_renewable_profiles][] and zero existing capacity,
 unless existing capacities are estimated from IRENASTAT or powerplantmatching.
 Transmission costs of lines and links are set from the cost assumptions.
@@ -547,6 +549,131 @@ def attach_wind_and_solar(
             )
 
 
+GENERATION_LIMITS = {"e_sum_min_pu": "e_sum_min", "e_sum_max_pu": "e_sum_max"}
+
+
+def read_country_values(fn: str, year: int) -> pd.Series:
+    """Return the column `year` of a country table, or its last column if there is none."""
+    df = pd.read_csv(fn, index_col=0)
+    try:
+        df.columns = df.columns.astype(int)
+        return df[year]
+    except (ValueError, TypeError, KeyError):
+        return df.iloc[:, -1]  # take last column if year selection fails
+
+
+def clip_generation_limits(n: pypsa.Network, index: pd.Index) -> None:
+    """
+    Clip `e_sum_min` and `e_sum_max` of generators to what they can and must produce.
+
+    `e_sum_min` is lowered to the energy available under `p_max_pu`, and
+    `e_sum_max` is raised to the energy required by `p_min_pu` of generators
+    that are not committable.
+    """
+    gens = n.generators.loc[index]
+    weightings = n.snapshot_weightings.generators
+
+    def energy(attr: str) -> pd.Series:
+        p_pu = n.get_switchable_as_dense("Generator", attr, inds=index)
+        return p_pu.mul(weightings, axis=0).sum() * gens.p_nom
+
+    bounds = {
+        "e_sum_min": ("upper", energy("p_max_pu"), "available"),
+        "e_sum_max": (
+            "lower",
+            energy("p_min_pu").where(~gens.committable, 0.0),
+            "must-run",
+        ),
+    }
+    for attr, (side, bound, name) in bounds.items():
+        clipped = gens[attr].clip(**{side: bound})
+        changed = clipped != gens[attr]
+        n.generators.loc[index, attr] = clipped
+        adjustment = (clipped - gens[attr])[changed].abs()
+        for carrier, values in adjustment.groupby(gens.carrier[changed]):
+            logger.warning(
+                f"Clipped {attr} of {len(values)} {carrier} generators to their "
+                f"{name} energy, largest change {values.max():.1f} MWh."
+            )
+
+
+def set_generation_limits(
+    n: pypsa.Network,
+    conventional_params: dict,
+    conventional_inputs: dict,
+    sector_enabled: bool = False,
+    foresight: str = "overnight",
+    rolling_horizon: bool = False,
+) -> None:
+    """
+    Set `e_sum_min` and `e_sum_max` of existing conventional generators.
+
+    `conventional: <carrier>: e_sum_min_pu` and `e_sum_max_pu` are shares of the
+    capacity times the modelled hours, given as a number or per country in a
+    table. Extendable generators are skipped, and only electricity-only runs with
+    overnight foresight and without rolling horizon are supported. The limits are
+    then clipped with `clip_generation_limits`.
+    """
+    limits = {
+        carrier: {
+            attr: value
+            for attr, value in params.items()
+            if attr in GENERATION_LIMITS and value is not None
+        }
+        for carrier, params in conventional_params.items()
+        if isinstance(params, dict)
+    }
+    limits = {carrier: attrs for carrier, attrs in limits.items() if attrs}
+    if not limits:
+        return
+
+    reasons = [
+        reason
+        for reason, applies in [
+            ("sector coupling is enabled", sector_enabled),
+            (f"foresight is '{foresight}'", foresight != "overnight"),
+            ("rolling horizon is enabled", rolling_horizon),
+        ]
+        if applies
+    ]
+    if reasons:
+        logger.warning(
+            f"Not setting annual generation limits for {', '.join(limits)} because "
+            f"{' and '.join(reasons)}. They apply to electricity-only runs with "
+            "overnight foresight and without rolling horizon."
+        )
+        return
+
+    hours = n.snapshot_weightings.generators.sum()
+    country = n.generators.bus.map(n.buses.country)
+    year = n.snapshots[0].year
+    for carrier, attrs in limits.items():
+        gens = n.generators.query("carrier == @carrier")
+        extendable = gens.index[gens.p_nom_extendable]
+        if not extendable.empty:
+            logger.warning(
+                f"Skipping annual generation limits of {len(extendable)} extendable "
+                f"{carrier} generators."
+            )
+        gens = gens.drop(extendable)
+        for attr_pu, value in attrs.items():
+            attr = GENERATION_LIMITS[attr_pu]
+            if attr in conventional_params[carrier]:
+                logger.warning(
+                    f"conventional: {carrier}: {attr_pu} replaces {attr} of {carrier}."
+                )
+            fn = conventional_inputs.get(f"conventional_{carrier}_{attr_pu}")
+            if fn is not None:
+                share = country[gens.index].map(read_country_values(fn, year))
+            else:
+                share = pd.Series(float(value), index=gens.index)
+            default = n.components["Generator"].defaults.loc[attr, "default"]
+            n.generators.loc[gens.index, attr] = (
+                (share * gens.p_nom * hours).fillna(default).astype(float)
+            )
+        clip_generation_limits(n, gens.index)
+
+
 def attach_conventional_generators(
     n: pypsa.Network,
     costs: pd.DataFrame,
@@ -558,6 +685,9 @@ def attach_conventional_generators(
     conventional_inputs: dict,
     unit_commitment: pd.DataFrame | None = None,
     fuel_price: pd.DataFrame | None = None,
+    sector_enabled: bool = False,
+    foresight: str = "overnight",
+    rolling_horizon: bool = False,
 ) -> None:
     """
     Attach conventional generators to the network.
@@ -584,6 +714,12 @@ def attach_conventional_generators(
         DataFrame containing unit commitment data, by default None.
     fuel_price : pd.DataFrame, optional
         DataFrame containing fuel price data, by default None.
+    sector_enabled : bool, optional
+        Whether the run is sector-coupled, by default False.
+    foresight : str, optional
+        Foresight mode of the run, by default "overnight".
+    rolling_horizon : bool, optional
+        Whether the network is solved with rolling horizon, by default False.
     """
     if ppl.empty:
         return
@@ -655,15 +791,10 @@ def attach_conventional_generators(
             if f"conventional_{carrier}_{attr}" in conventional_inputs:
                 # Values affecting generators of technology k country-specific
                 # First map generator buses to countries; then map countries to p_max_pu
-                df = pd.read_csv(
-                    conventional_inputs[f"conventional_{carrier}_{attr}"], index_col=0
+                values = read_country_values(
+                    conventional_inputs[f"conventional_{carrier}_{attr}"],
+                    n.snapshots[0].year,
                 )
-                try:
-                    df.columns = df.columns.astype(int)
-                    year = n.snapshots[0].year
-                    values = df[year]
-                except (ValueError, TypeError, KeyError):
-                    values = df.iloc[:, -1]  # take last column if year selection fails
                 bus_values = n.buses.country.map(values)
                 n.generators.update(
                     {attr: n.generators.loc[idx].bus.map(bus_values).dropna()}
@@ -671,6 +802,15 @@ def attach_conventional_generators(
             else:
                 # Single value affecting all generators of technology k indiscriminantely of country
                 n.generators.loc[idx, attr] = values
+
+    set_generation_limits(
+        n,
+        conventional_params,
+        conventional_inputs,
+        sector_enabled=sector_enabled,
+        foresight=foresight,
+        rolling_horizon=rolling_horizon,
+    )
 
 
 def attach_existing_batteries(
@@ -1266,6 +1406,9 @@ def main(
         conventional_inputs=conventional_inputs,
         unit_commitment=unit_commitment,
         fuel_price=fuel_price,
+        sector_enabled=params.sector["enabled"],
+        foresight=foresight,
+        rolling_horizon=params.rolling_horizon or params.operations_rolling_horizon,
     )
 
     attach_wind_and_solar(

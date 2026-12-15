@@ -57,6 +57,21 @@ class _EstimateEfficienciesConfig(BaseModel):
     )
 
 
+class _CarrierConfig(BaseModel):
+    """Generator attributes of one conventional carrier."""
+
+    model_config = ConfigDict(extra="allow")
+
+    e_sum_min_pu: float | str | None = Field(
+        None,
+        description="Minimum generation of each existing generator as share of its capacity times the modelled hours, i.e. `e_sum_min = e_sum_min_pu * p_nom * sum of generator snapshot weightings`. A number, or the path to a country table with years as columns (`data/...`), from which the column of the weather year is used, else the last column. Applies to non-extendable generators in electricity-only runs with overnight foresight and without rolling horizon, and is reduced to what the generator can produce under its `p_max_pu`.",
+    )
+    e_sum_max_pu: float | str | None = Field(
+        None,
+        description="Maximum generation of each existing generator as share of its capacity times the modelled hours, i.e. `e_sum_max = e_sum_max_pu * p_nom * sum of generator snapshot weightings`. Same options and scope as `e_sum_min_pu`, and raised to what the generator must produce under its `p_min_pu`.",
+    )
+
+
 class ConventionalConfig(ConfigModel):
     """Configuration for `conventional` settings."""
 
@@ -82,4 +97,12 @@ class ConventionalConfig(ConfigModel):
     nuclear: dict[str, str | float] = Field(
         default_factory=lambda: {"p_max_pu": "data/nuclear_p_max_pu.csv"},
         description="For any carrier/technology overwrite attributes as listed below.",
+    )
+    biomass: _CarrierConfig = Field(
+        default_factory=_CarrierConfig,
+        description="Generator attributes of existing biomass and biogas plants, e.g. `p_min_pu`, and annual generation limits. Country tables of historical availability: `data/biomass_availability.csv`.",
+    )
+    waste: _CarrierConfig = Field(
+        default_factory=_CarrierConfig,
+        description="Generator attributes of existing waste plants, e.g. `p_min_pu` for must-run, and annual generation limits. Country tables of historical availability: `data/waste_availability.csv`.",
     )

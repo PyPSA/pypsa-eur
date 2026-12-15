@@ -62,6 +62,8 @@ path = [
     "data/retro/comparative_level_investments.csv",
     "data/retro/electricity_taxes_eu.csv",
     "data/retro/comparative_level_investment.csv",
+    "data/biomass_availability.csv",
+    "data/waste_availability.csv",
 ]
 SPDX-FileCopyrightText = "eurostat"
 SPDX-License-Identifier = "CC-BY-4.0"

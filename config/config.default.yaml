@@ -464,6 +464,12 @@ conventional:
   fuel_price_rolling_window: 6
   nuclear:
     p_max_pu: data/nuclear_p_max_pu.csv
+  biomass:
+    e_sum_min_pu:
+    e_sum_max_pu:
+  waste:
+    e_sum_min_pu:
+    e_sum_max_pu:
 
 # docs in https://pypsa-eur.readthedocs.io/en/latest/configuration/#lines_cf
 lines:

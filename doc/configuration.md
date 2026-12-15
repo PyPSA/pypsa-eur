@@ -392,6 +392,38 @@ Configuration for `conventional` settings.
 {{ yaml_section("conventional") }}
 ```
 
+### Must-run and annual generation of biomass and waste plants
+
+Waste plants have to treat the waste they receive, so they run in most hours.
+A must-run share of the capacity in every hour is set with `p_min_pu`:
+
+```yaml
+conventional:
+  waste:
+    p_min_pu: 0.5
+```
+
+`e_sum_min_pu` and `e_sum_max_pu` limit the total generation over the modelled
+period as a share of the capacity times the modelled hours, and the model
+chooses in which hours the plants run. Both can be combined, for example a lower
+must-run share with a minimum annual generation from the historical
+availability:
+
+```yaml
+conventional:
+  waste:
+    p_min_pu: 0.3
+    e_sum_min_pu: data/waste_availability.csv
+  biomass:
+    e_sum_max_pu: data/biomass_availability.csv
+```
+
+If the settings conflict, the annual limits are adjusted and a warning is
+logged: `e_sum_min` is lowered to what a plant can produce under its
+`p_max_pu`, and `e_sum_max` is raised to what it must produce under its
+`p_min_pu`. The annual limits apply to existing, non-extendable generators in
+electricity-only runs with overnight foresight and without rolling horizon.
+
 
 ## `lines` {#lines_cf}
 
