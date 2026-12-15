@@ -1660,6 +1660,9 @@ data:
   country_runoff:
     source: archive
     version: latest
+  eia_electricity:
+    source: archive
+    version: latest
   country_hdd:
     source: archive
     version: latest

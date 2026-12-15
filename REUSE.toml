@@ -85,8 +85,6 @@ SPDX-License-Identifier = "CC-BY-4.0"
 [[annotations]]
 path = [
     "data/refineries-noneu.csv",
-    "data/eia_hydro_annual_capacity.csv",
-    "data/eia_hydro_annual_generation.csv",
 ]
 SPDX-FileCopyrightText = "Energy Information Agency (EIA)"
 SPDX-License-Identifier = "CC0-1.0"

@@ -422,6 +422,21 @@ if (COUNTRY_RUNOFF_DATASET := dataset_version("country_runoff"))["source"] in [
             copy2(input[0], output[0])
 
 
+if (EIA_ELECTRICITY_DATASET := dataset_version("eia_electricity"))["source"] in [
+    "primary",
+    "archive",
+]:
+
+    rule retrieve_eia_electricity:
+        """Retrieves annual international electricity statistics by country from the EIA."""
+        input:
+            storage(EIA_ELECTRICITY_DATASET["url"]),
+        output:
+            csv=f"{EIA_ELECTRICITY_DATASET['folder']}/electricity_annual.csv",
+        run:
+            copy2(input[0], output[0])
+
+
 if (COUNTRY_HDD_DATASET := dataset_version("country_hdd"))["source"] in ["archive"]:
 
     rule retrieve_country_hdd:

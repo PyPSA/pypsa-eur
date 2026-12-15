@@ -377,6 +377,10 @@ class DataConfig(BaseModel):
         default_factory=_DataSourceConfig,
         description="Country runoff data source configuration.",
     )
+    eia_electricity: _DataSourceConfig = Field(
+        default_factory=_DataSourceConfig,
+        description="EIA international electricity statistics data source configuration.",
+    )
     country_hdd: _DataSourceConfig = Field(
         default_factory=_DataSourceConfig,
         description="Country HDD data source configuration.",

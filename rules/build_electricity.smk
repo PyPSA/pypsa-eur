@@ -496,8 +496,7 @@ rule build_hydro_profile:
     """Builds hydro inflow time series per country from runoff scaled to EIA generation statistics."""
     input:
         country_shapes=resources("country_shapes.geojson"),
-        eia_hydro_generation="data/eia_hydro_annual_generation.csv",
-        eia_hydro_capacity="data/eia_hydro_annual_capacity.csv",
+        eia_electricity=f"{EIA_ELECTRICITY_DATASET['folder']}/electricity_annual.csv",
         era5_runoff=f"{COUNTRY_RUNOFF_DATASET['folder']}/era5-runoff-per-country.csv",
         cutout=lambda w: input_cutout(
             w, config_provider("renewable", "hydro", "cutout")(w)
