@@ -34,6 +34,10 @@ class _OperationalReserveConfig(ConfigModel):
         4000,
         description="Fixed reserve capacity (MW).",
     )
+    carriers: list[str] | None = Field(
+        None,
+        description="Generator carriers eligible to contribute to the reserve. If null, all generators except for load shedding are eligible.",
+    )
 
 
 class _MaxHoursConfig(BaseModel):

@@ -828,15 +828,19 @@ def add_operational_reserve_margin(
     EPSILON_LOAD = reserve_config["epsilon_load"]
     EPSILON_VRES = reserve_config["epsilon_vres"]
     CONTINGENCY = reserve_config["contingency"]
+    eligible_carriers = reserve_config["carriers"]  # noqa: F841
 
     vres_carriers = [  # noqa: F841
         "ror" if c == "hydro" else c
         for c in config["electricity"]["renewable_carriers"]
     ]
-    gen_i = n.generators.query("carrier != 'load'").index  # exclude load shedding
+    vres_i = n.generators.query("carrier in @vres_carriers").index
+    if eligible_carriers is None:
+        gen_i = n.generators.query("carrier != 'load'").index  # no load shedding
+    else:
+        gen_i = n.generators.query("carrier in @eligible_carriers").index
     fix_i = n.generators.loc[gen_i].query("not p_nom_extendable").index
     ext_i = n.generators.loc[gen_i].query("p_nom_extendable").index
-    vres_i = n.generators.loc[gen_i].query("carrier in @vres_carriers").index
 
     # Reserve Variables
     n.model.add_variables(0, np.inf, coords=[sns, gen_i], name="Generator-r")

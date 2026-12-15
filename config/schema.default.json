@@ -2453,6 +2453,21 @@
               "default": 4000,
               "description": "Fixed reserve capacity (MW).",
               "type": "number"
+            },
+            "carriers": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Generator carriers eligible to contribute to the reserve. If null, all generators except for load shedding are eligible."
             }
           }
         },
@@ -9499,6 +9514,21 @@
           "default": 4000,
           "description": "Fixed reserve capacity (MW).",
           "type": "number"
+        },
+        "carriers": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Generator carriers eligible to contribute to the reserve. If null, all generators except for load shedding are eligible."
         }
       }
     },
@@ -11041,6 +11071,21 @@
               "default": 4000,
               "description": "Fixed reserve capacity (MW).",
               "type": "number"
+            },
+            "carriers": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Generator carriers eligible to contribute to the reserve. If null, all generators except for load shedding are eligible."
             }
           }
         },

@@ -5,6 +5,8 @@
 
 <!-- Upcoming Release -->
 <!-- ================= -->
+* New option `electricity: operational_reserve: carriers` to list the generator carriers that can provide operational reserve. The default (null) keeps all generators except load shedding eligible.
+
 * Fix: The specific energy demand of printing and media reproduction no longer adds the useful energy on top of the final energy of the same processes. This lowers its electricity and low-temperature heat demand per tonne ([#2476](https://github.com/PyPSA/pypsa-eur/pull/2476)).
 
 * Fix: With `electricity: base_network: tyndp`, the load and generators of Luxembourg now attach to the node of the bidding zone DE-LU (LUG1). Before, they could attach to a virtual node with only a small link to Belgium, which led to load shedding.

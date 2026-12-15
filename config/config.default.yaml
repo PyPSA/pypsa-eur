@@ -120,6 +120,7 @@ electricity:
     epsilon_load: 0.02
     epsilon_vres: 0.02
     contingency: 4000
+    carriers:
   max_hours:
     battery: 6
     "li-ion": 6
