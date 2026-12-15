@@ -43,10 +43,11 @@ cc = coco.CountryConverter()
 def get_eia_annual_hydro_generation(
     fn: str, countries: list[str], capacities: bool = False
 ) -> pd.DataFrame:
-    # in billion kWh/a = TWh/a
-    df = pd.read_csv(fn, skiprows=2, index_col=1, na_values=[" ", "--"]).iloc[1:, 1:]
-    df.index = df.index.str.strip()
-    df.columns = df.columns.astype(int)
+    # in billion kWh/a = TWh/a or million kW = GW
+    unit = "MMKW" if capacities else "BKWH"
+    df = pd.read_csv(fn).query(f"PRODUCT == 'hydroelectricity' and UNIT == '{unit}'")
+    df["year"] = df.DATE.str[-4:].astype(int)
+    df = df.pivot(index="GEOGRAPHY", columns="year", values="DATAVALUE_UNROUNDED")
 
     former_countries: dict[str, dict] = {
         "Former Czechoslovakia": {
@@ -88,7 +89,7 @@ def get_eia_annual_hydro_generation(
 
     df.loc["Germany"] = df.filter(like="Germany", axis=0).sum()
     df = df.loc[~df.index.str.contains("Former")]
-    df.drop(["Europe", "Germany, West", "Germany, East"], inplace=True)
+    df.drop(["Germany, West", "Germany, East"], inplace=True)
 
     df.index = cc.convert(df.index, to="iso2")
     df.index.name = "countries"
@@ -125,13 +126,14 @@ def approximate_missing_eia_stats(
     if "PT" in runoff:
         runoff.loc[1978, "PT"] = runoff.loc[1979, "PT"]
 
-    runoff_eia = runoff.loc[eia_stats.index]
+    years = eia_stats.index.intersection(runoff.index)
+    runoff_eia = runoff.loc[years]
 
     eia_stats_approximated = {}
 
     for c in countries:
         X = runoff_eia[c]
-        Y = eia_stats[c]
+        Y = eia_stats.loc[years, c]
 
         to_predict = runoff.index.difference(eia_stats.index)
         X_pred = runoff.loc[to_predict, c]
@@ -184,11 +186,10 @@ if __name__ == "__main__":
     )
     country_shapes.index.name = "countries"
 
-    fn = snakemake.input.eia_hydro_generation
+    fn = snakemake.input.eia_electricity
     eia_stats = get_eia_annual_hydro_generation(fn, countries)
 
     if params_hydro.get("eia_correct_by_capacity"):
-        fn = snakemake.input.eia_hydro_capacity
         correct_eia_stats_by_capacity(eia_stats, fn, countries)
 
     if params_hydro.get("eia_approximate_missing"):

@@ -119,20 +119,6 @@ New data should generally not be added to the data, but externally retrieved in 
 - **License:** unknown
 - **Description:** Contains rastered potentials and capital costs for enhanced geothermal electricity generation in Europe.
 
-`data/eia_hydro_annual_capacity.csv`
-
-- **Source:** Energy Information Agency (EIA)
-- **Link:** https://www.eia.gov/international/data/world/electricity/electricity-generation
-- **License:** CC0 ([reference](https://www.eia.gov/about/copyrights_reuse.php))
-- **Description:** Contains country-level hydro-electric capacity for Europe by year.
-
-`data/eia_hydro_annual_generation.csv`
-
-- **Source:** Energy Information Agency (EIA)
-- **Link:** https://www.eia.gov/international/data/world/electricity/electricity-generation
-- **License:** CC0 ([reference](https://www.eia.gov/about/copyrights_reuse.php))
-- **Description:** Contains country-level hydro-electric generation for Europe by year.
-
 `data/heat_load_profile_BDEW.csv`
 
 - **Source:** oemof/demandlib
