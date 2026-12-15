@@ -845,7 +845,9 @@ def add_operational_reserve_margin(
 
     # Share of extendable renewable capacities
     if not ext_i.empty and not vres_i.empty:
-        capacity_factor = n.get_switchable_as_dense("Generator", "p_max_pu")[vres_i.intersection(ext_i)]
+        capacity_factor = n.get_switchable_as_dense("Generator", "p_max_pu")[
+            vres_i.intersection(ext_i)
+        ]
         p_nom_vres = n.model["Generator-p_nom"].loc[vres_i.intersection(ext_i)]
         lhs += (p_nom_vres * (-EPSILON_VRES * xr.DataArray(capacity_factor))).sum(
             "name"
@@ -855,7 +857,9 @@ def add_operational_reserve_margin(
     demand = n.get_switchable_as_dense("Load", "p_set").sum(axis=1)
 
     # VRES potential of non extendable generators
-    capacity_factor = n.get_switchable_as_dense("Generator", "p_max_pu")[vres_i.difference(ext_i)]
+    capacity_factor = n.get_switchable_as_dense("Generator", "p_max_pu")[
+        vres_i.difference(ext_i)
+    ]
     renewable_capacity = n.generators.p_nom[vres_i.difference(ext_i)]
     potential = (capacity_factor * renewable_capacity).sum(axis=1)
 
