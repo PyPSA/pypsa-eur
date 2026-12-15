@@ -231,7 +231,7 @@ def test_storage_constraints_reject_unpaired_components(
     storage_network.remove(component, partner)
     storage_network.optimize.create_model()
 
-    with pytest.raises(ValueError, match="does not pair"):
+    with pytest.raises(KeyError):
         add_constraints(storage_network)
 
 

@@ -205,28 +205,6 @@ def add_co2_sequestration_limit(
     )
 
 
-def pair_by_name(
-    components: pd.Index, partners: pd.Index, old: str, new: str
-) -> pd.Index:
-    """Name the partner of each component by replacing ``old`` with ``new``."""
-    names = components.str.replace(old, new)
-    unpaired = names.symmetric_difference(partners)
-    if len(names) != len(partners) or not unpaired.empty:
-        raise ValueError(
-            f"Replacing {old!r} with {new!r} does not pair {len(components)} "
-            f"components one to one with {len(partners)} partners. "
-            f"Unpaired: {unpaired.tolist()}"
-        )
-    return names
-
-
-def partner_variable(
-    var: linopy.Variable, partners: pd.Index, components: pd.Index
-) -> linopy.Variable:
-    """Select ``var`` at the ``partners`` and label it with their ``components``."""
-    return var.sel(name=partners).assign_coords(name=components)
-
-
 VALID_GLC_SENSES = {"<=", ">=", "=="}
 
 
@@ -338,8 +316,6 @@ def add_retrofit_gas_boiler_constraint(
     if gas_i.empty or h2_i.empty:
         return
 
-    h2_i = pair_by_name(gas_i, h2_i, "gas boiler", "retrofitted H2 boiler")
-
     logger.info("Add constraint for retrofitting gas boilers to H2 boilers.")
 
     n.links.loc[gas_i, "p_nom_extendable"] = True
@@ -365,11 +341,11 @@ def add_retrofit_gas_boiler_constraint(
 
     dispatch = n.model["Link-p"]
     p_gas = dispatch.sel(name=gas_i)
-    p_h2 = partner_variable(dispatch, h2_i, gas_i)
+    p_h2 = dispatch.sel(name=gas_i.str.replace("gas boiler", "retrofitted H2 boiler"))
     model_snapshots = p_gas.indexes["snapshot"]
     active = get_activity_mask(n, c, snapshots, gas_i).set_axis(model_snapshots)
 
-    lhs = p_gas + p_h2
+    lhs = p_gas.add(p_h2, join="override")
     rhs = rhs.set_axis(model_snapshots)
 
     n.model.add_constraints(lhs == rhs, name="gas_retrofit", mask=active)
@@ -907,8 +883,8 @@ def add_TES_energy_to_power_ratio_constraints(n: pypsa.Network) -> None:
 
     Raises
     ------
-    ValueError
-        If the TES chargers and stores do not pair by name.
+    KeyError
+        If a TES charger has no extendable store of the same name.
     """
     if n.links.empty or n.stores.empty:
         return
@@ -928,10 +904,9 @@ def add_TES_energy_to_power_ratio_constraints(n: pypsa.Network) -> None:
         )
         return
 
-    stores = pair_by_name(chargers, stores, " charger", "")
     ratio = n.links.loc[chargers, "energy to power ratio"].values
-    e_nom = partner_variable(n.model["Store-e_nom"], stores, chargers)
-    lhs = e_nom - ratio * n.model["Link-p_nom"].loc[chargers]
+    e_nom = n.model["Store-e_nom"].loc[chargers.str.replace(" charger", "")]
+    lhs = e_nom.sub(ratio * n.model["Link-p_nom"].loc[chargers], join="override")
 
     n.model.add_constraints(lhs == 0, name="TES_energy_to_power_ratio")
 
@@ -950,8 +925,8 @@ def add_TES_charger_ratio_constraints(n: pypsa.Network) -> None:
 
     Raises
     ------
-    ValueError
-        If the TES chargers and dischargers do not pair by name.
+    KeyError
+        If a TES charger has no extendable discharger of the same name.
     """
     if n.links.empty:
         return
@@ -975,18 +950,18 @@ def add_TES_charger_ratio_constraints(n: pypsa.Network) -> None:
         )
         return
 
-    add_charger_ratio_constraints(n, chargers, dischargers, "TES_charger_ratio")
+    add_charger_ratio_constraints(n, chargers, "TES_charger_ratio")
 
 
 def add_charger_ratio_constraints(
-    n: pypsa.Network, chargers: pd.Index, dischargers: pd.Index, name: str
+    n: pypsa.Network, chargers: pd.Index, name: str
 ) -> None:
     """Size each charger to its discharger, i.e. charger_size = efficiency * discharger_size."""
-    dischargers = pair_by_name(chargers, dischargers, " charger", " discharger")
+    dischargers = chargers.str.replace(" charger", " discharger")
     efficiency = n.links.efficiency[dischargers].values
     p_nom = n.model["Link-p_nom"]
-    discharger_p_nom = partner_variable(p_nom, dischargers, chargers)
-    lhs = p_nom.loc[chargers] - efficiency * discharger_p_nom
+    discharger_p_nom = efficiency * p_nom.loc[dischargers]
+    lhs = p_nom.loc[chargers].sub(discharger_p_nom, join="override")
 
     n.model.add_constraints(lhs == 0, name=name)
 
@@ -1001,9 +976,8 @@ def add_battery_constraints(n: pypsa.Network) -> None:
 
     extendable = n.links.index[n.links.p_nom_extendable]
     chargers = extendable[extendable.str.contains("battery charger")]
-    dischargers = extendable[extendable.str.contains("battery discharger")]
 
-    add_charger_ratio_constraints(n, chargers, dischargers, "Link-charger_ratio")
+    add_charger_ratio_constraints(n, chargers, "Link-charger_ratio")
 
 
 def add_lossy_bidirectional_link_constraints(n: pypsa.Network) -> None:
@@ -1015,9 +989,9 @@ def add_lossy_bidirectional_link_constraints(n: pypsa.Network) -> None:
         "carrier in @carriers and p_nom_extendable and reversed and active"
     ).index
     forwards = backwards.str.replace("-reversed", "")
-    lhs = n.model["Link-p_nom"].loc[backwards]
-    rhs = partner_variable(n.model["Link-p_nom"], forwards, backwards)
-    n.model.add_constraints(lhs == rhs, name="Link-bidirectional_sync")
+    p_nom = n.model["Link-p_nom"]
+    lhs = p_nom.loc[backwards].sub(p_nom.loc[forwards], join="override")
+    n.model.add_constraints(lhs == 0, name="Link-bidirectional_sync")
 
 
 def add_chp_constraints(n: pypsa.Network) -> None:
@@ -1085,17 +1059,21 @@ def add_pipe_retrofit_constraint(n: pypsa.Network) -> None:
     if h2_retrofitted_i.empty or gas_pipes_i.empty:
         return
 
-    undated_i = h2_retrofitted_i.str.replace(r"-\d{4}$", "", regex=True)
-    gas_pipes_i = pair_by_name(
-        undated_i, gas_pipes_i, "H2 pipeline retrofitted", "gas pipeline"
+    gas_pipes_i = h2_retrofitted_i.str.replace(r"-\d{4}$", "", regex=True).str.replace(
+        "H2 pipeline retrofitted", "gas pipeline"
     )
+    if gas_pipes_i.has_duplicates:
+        raise NotImplementedError(
+            "Pipe retrofitting with several H2 build years per gas pipeline "
+            "(perfect foresight) is not supported."
+        )
     p_nom = n.model["Link-p_nom"]
 
     config = n.config
     CH4_per_H2 = 1 / config["sector"]["H2_retrofit_capacity_per_CH4"]
-    gas_p_nom = partner_variable(p_nom, gas_pipes_i, h2_retrofitted_i)
-    lhs = gas_p_nom + CH4_per_H2 * p_nom.loc[h2_retrofitted_i]
-    rhs = n.links.p_nom[gas_pipes_i].set_axis(h2_retrofitted_i)
+    h2_p_nom = CH4_per_H2 * p_nom.loc[h2_retrofitted_i]
+    lhs = p_nom.loc[gas_pipes_i].add(h2_p_nom, join="override")
+    rhs = n.links.p_nom[gas_pipes_i]
     n.model.add_constraints(lhs == rhs, name="Link-pipe_retrofit")
 
 
