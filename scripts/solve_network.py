@@ -25,6 +25,7 @@ import sys
 from functools import partial
 from typing import Any
 
+import linopy
 import numpy as np
 import pandas as pd
 import pypsa
@@ -204,6 +205,28 @@ def add_co2_sequestration_limit(
     )
 
 
+def pair_by_name(
+    components: pd.Index, partners: pd.Index, old: str, new: str
+) -> pd.Index:
+    """Name the partner of each component by replacing ``old`` with ``new``."""
+    names = components.str.replace(old, new)
+    unpaired = names.symmetric_difference(partners)
+    if len(names) != len(partners) or not unpaired.empty:
+        raise ValueError(
+            f"Replacing {old!r} with {new!r} does not pair {len(components)} "
+            f"components one to one with {len(partners)} partners. "
+            f"Unpaired: {unpaired.tolist()}"
+        )
+    return names
+
+
+def partner_variable(
+    var: linopy.Variable, partners: pd.Index, components: pd.Index
+) -> linopy.Variable:
+    """Select ``var`` at the ``partners`` and label it with their ``components``."""
+    return var.sel(name=partners).assign_coords(name=components)
+
+
 VALID_GLC_SENSES = {"<=", ">=", "=="}
 
 
@@ -232,59 +255,43 @@ def emission_stores(n: pypsa.Network, emissions: pd.Index) -> pd.DataFrame:
     return stores
 
 
+def stored_emissions(
+    n: pypsa.Network, stores: pd.Index, period: int
+) -> linopy.Variable:
+    """Return the emission store levels at the last snapshot of an investment period."""
+    level = n.model["Store-e"].sel(name=stores)
+    last = np.flatnonzero(level.coords["period"].values == period)[-1]
+    return level.isel(snapshot=last, drop=True)
+
+
 def add_carbon_constraint(n: pypsa.Network, snapshots: pd.DatetimeIndex) -> None:
-    glcs = n.global_constraints.query('type == "co2_atmosphere"')
-    if glcs.empty:
-        return
-    for name, glc in glcs.iterrows():
-        carattr = glc.carrier_attribute
-        emissions = n.carriers.query(f"{carattr} != 0")[carattr]
-
-        if emissions.empty:
+    for name, glc in n.global_constraints.query('type == "co2_atmosphere"').iterrows():
+        emissions = n.carriers.index[n.carriers[glc.carrier_attribute] != 0]
+        stores = emission_stores(n, emissions).index
+        if stores.empty:
             continue
-
-        stores = emission_stores(n, emissions.index)
-        if not stores.empty:
-            last = n.snapshot_weightings.reset_index().groupby("period").last()
-            last_i = last.set_index([last.index, last.timestep]).index
-            final_e = n.model["Store-e"].loc[last_i, stores.index]
-            time_valid = int(glc.loc["investment_period"])
-            time_i = np.flatnonzero(last.index == time_valid)
-            lhs = final_e.isel(snapshot=time_i).sum("snapshot")
-            if time_i[0] > 0:
-                lhs -= final_e.isel(snapshot=time_i - 1).sum("snapshot")
-
-            rhs = glc.constant
-            n.model.add_constraints(
-                lhs, get_glc_sense(glc), rhs, name=f"GlobalConstraint-{name}"
-            )
+        period = int(glc.investment_period)
+        lhs = stored_emissions(n, stores, period)
+        previous = n.investment_periods[n.investment_periods < period]
+        if not previous.empty:
+            lhs -= stored_emissions(n, stores, previous[-1])
+        n.model.add_constraints(
+            lhs, get_glc_sense(glc), glc.constant, name=f"GlobalConstraint-{name}"
+        )
 
 
 def add_carbon_budget_constraint(n: pypsa.Network, snapshots: pd.DatetimeIndex) -> None:
-    glcs = n.global_constraints.query('type == "Co2Budget"')
-    if glcs.empty:
-        return
-    for name, glc in glcs.iterrows():
-        carattr = glc.carrier_attribute
-        emissions = n.carriers.query(f"{carattr} != 0")[carattr]
-
-        if emissions.empty:
+    for name, glc in n.global_constraints.query('type == "Co2Budget"').iterrows():
+        emissions = n.carriers.index[n.carriers[glc.carrier_attribute] != 0]
+        stores = emission_stores(n, emissions).index
+        if stores.empty:
             continue
-
-        stores = emission_stores(n, emissions.index)
-        if not stores.empty:
-            last = n.snapshot_weightings.reset_index().groupby("period").last()
-            last_i = last.set_index([last.index, last.timestep]).index
-            final_e = n.model["Store-e"].loc[last_i, stores.index]
-            time_valid = int(glc.loc["investment_period"])
-            time_i = np.flatnonzero(last.index == time_valid)
-            weighting = n.investment_period_weightings.loc[time_valid, "years"]
-            lhs = final_e.isel(snapshot=time_i).sum("snapshot") * weighting
-
-            rhs = glc.constant
-            n.model.add_constraints(
-                lhs, get_glc_sense(glc), rhs, name=f"GlobalConstraint-{name}"
-            )
+        period = int(glc.investment_period)
+        years = n.investment_period_weightings.at[period, "years"]
+        lhs = stored_emissions(n, stores, period) * years
+        n.model.add_constraints(
+            lhs, get_glc_sense(glc), glc.constant, name=f"GlobalConstraint-{name}"
+        )
 
 
 def add_max_growth(n: pypsa.Network, opts: dict) -> None:
@@ -331,6 +338,8 @@ def add_retrofit_gas_boiler_constraint(
     if gas_i.empty or h2_i.empty:
         return
 
+    h2_i = pair_by_name(gas_i, h2_i, "gas boiler", "retrofitted H2 boiler")
+
     logger.info("Add constraint for retrofitting gas boilers to H2 boilers.")
 
     n.links.loc[gas_i, "p_nom_extendable"] = True
@@ -355,15 +364,15 @@ def add_retrofit_gas_boiler_constraint(
     rhs = profile.mul(p_nom)
 
     dispatch = n.model["Link-p"]
-    active = get_activity_mask(n, c, snapshots, gas_i)
     p_gas = dispatch.sel(name=gas_i)
-    p_h2 = dispatch.sel(name=h2_i).assign_coords(name=gas_i)
+    p_h2 = partner_variable(dispatch, h2_i, gas_i)
+    model_snapshots = p_gas.indexes["snapshot"]
+    active = get_activity_mask(n, c, snapshots, gas_i).set_axis(model_snapshots)
 
     lhs = p_gas + p_h2
-    rhs = p_gas.labels.copy(data=rhs.values)
-    mask = p_gas.labels.copy(data=active.values)
+    rhs = rhs.set_axis(model_snapshots)
 
-    n.model.add_constraints(lhs == rhs, name="gas_retrofit", mask=mask)
+    n.model.add_constraints(lhs == rhs, name="gas_retrofit", mask=active)
 
 
 def enforce_autarky(n: pypsa.Network, only_crossborder: bool = False) -> None:
@@ -899,51 +908,30 @@ def add_TES_energy_to_power_ratio_constraints(n: pypsa.Network) -> None:
     Raises
     ------
     ValueError
-        If no valid TES storage or charger links are found.
-    RuntimeError
-        If the TES storage and charger indices do not align.
+        If the TES chargers and stores do not pair by name.
     """
     if n.links.empty or n.stores.empty:
         return
 
-    indices_charger_p_nom_extendable = n.links.index[
+    chargers = n.links.index[
         n.links.index.str.contains("water tanks charger|water pits charger")
         & n.links.p_nom_extendable
     ]
-    indices_stores_e_nom_extendable = n.stores.index[
+    stores = n.stores.index[
         n.stores.index.str.contains("water tanks|water pits")
         & n.stores.e_nom_extendable
     ]
 
-    if indices_charger_p_nom_extendable.empty or indices_stores_e_nom_extendable.empty:
+    if chargers.empty or stores.empty:
         logger.debug(
             "No valid extendable charger links or stores found for TES energy-to-power constraints.Not enforcing TES energy-to-power ratio constraints!"
         )
         return
 
-    energy_to_power_ratio_values = n.links.loc[
-        indices_charger_p_nom_extendable, "energy to power ratio"
-    ].values
-
-    for charger, tes in zip(
-        indices_charger_p_nom_extendable,
-        indices_stores_e_nom_extendable,
-        strict=True,
-    ):
-        if not tes == charger.replace(" charger", ""):
-            # e.g. "DE0 0 urban central water tanks charger-2050" -> "DE0 0 urban central water tanks-2050"
-            raise RuntimeError(
-                f"Charger {charger} and TES {tes} do not match. "
-                "Ensure that the charger and TES are in the same location and refer to the same technology."
-            )
-
-    store_var = n.model["Store-e_nom"].loc[indices_stores_e_nom_extendable]
-    charger_var = (
-        n.model["Link-p_nom"]
-        .loc[indices_charger_p_nom_extendable]
-        .assign_coords(name=indices_stores_e_nom_extendable)
-    )
-    lhs = store_var - energy_to_power_ratio_values * charger_var
+    stores = pair_by_name(chargers, stores, " charger", "")
+    ratio = n.links.loc[chargers, "energy to power ratio"].values
+    e_nom = partner_variable(n.model["Store-e_nom"], stores, chargers)
+    lhs = e_nom - ratio * n.model["Link-p_nom"].loc[chargers]
 
     n.model.add_constraints(lhs == 0, name="TES_energy_to_power_ratio")
 
@@ -963,59 +951,44 @@ def add_TES_charger_ratio_constraints(n: pypsa.Network) -> None:
     Raises
     ------
     ValueError
-        If no valid TES discharger or charger links are found.
-    RuntimeError
-        If the charger and discharger indices do not align.
+        If the TES chargers and dischargers do not pair by name.
     """
     if n.links.empty:
         return
 
-    indices_charger_p_nom_extendable = n.links.index[
+    chargers = n.links.index[
         n.links.index.str.contains(
             "water tanks charger|water pits charger|aquifer thermal energy storage charger"
         )
         & n.links.p_nom_extendable
     ]
-    indices_discharger_p_nom_extendable = n.links.index[
+    dischargers = n.links.index[
         n.links.index.str.contains(
             "water tanks discharger|water pits discharger|aquifer thermal energy storage discharger"
         )
         & n.links.p_nom_extendable
     ]
 
-    if (
-        indices_charger_p_nom_extendable.empty
-        or indices_discharger_p_nom_extendable.empty
-    ):
+    if chargers.empty or dischargers.empty:
         logger.debug(
             "No valid extendable TES discharger or charger links found for TES charger ratio constraints. Not enforcing TES charger_ratio constraints."
         )
         return
 
-    for charger, discharger in zip(
-        indices_charger_p_nom_extendable,
-        indices_discharger_p_nom_extendable,
-        strict=True,
-    ):
-        if not charger.replace(" charger", " ") == discharger.replace(
-            " discharger", " "
-        ):
-            # e.g. "DE0 0 urban central water tanks charger-2050" -> "DE0 0 urban central water tanks-2050"
-            raise RuntimeError(
-                f"Charger {charger} and discharger {discharger} do not match. "
-                "Ensure that the charger and discharger are in the same location and refer to the same technology."
-            )
+    add_charger_ratio_constraints(n, chargers, dischargers, "TES_charger_ratio")
 
-    eff_discharger = n.links.efficiency[indices_discharger_p_nom_extendable].values
-    lhs = (
-        n.model["Link-p_nom"].loc[indices_charger_p_nom_extendable]
-        - n.model["Link-p_nom"]
-        .loc[indices_discharger_p_nom_extendable]
-        .assign_coords(name=indices_charger_p_nom_extendable)
-        * eff_discharger
-    )
 
-    n.model.add_constraints(lhs == 0, name="TES_charger_ratio")
+def add_charger_ratio_constraints(
+    n: pypsa.Network, chargers: pd.Index, dischargers: pd.Index, name: str
+) -> None:
+    """Size each charger to its discharger, i.e. charger_size = efficiency * discharger_size."""
+    dischargers = pair_by_name(chargers, dischargers, " charger", " discharger")
+    efficiency = n.links.efficiency[dischargers].values
+    p_nom = n.model["Link-p_nom"]
+    discharger_p_nom = partner_variable(p_nom, dischargers, chargers)
+    lhs = p_nom.loc[chargers] - efficiency * discharger_p_nom
+
+    n.model.add_constraints(lhs == 0, name=name)
 
 
 def add_battery_constraints(n: pypsa.Network) -> None:
@@ -1026,20 +999,11 @@ def add_battery_constraints(n: pypsa.Network) -> None:
     if not n.links.p_nom_extendable.any():
         return
 
-    discharger_bool = n.links.index.str.contains("battery discharger")
-    charger_bool = n.links.index.str.contains("battery charger")
+    extendable = n.links.index[n.links.p_nom_extendable]
+    chargers = extendable[extendable.str.contains("battery charger")]
+    dischargers = extendable[extendable.str.contains("battery discharger")]
 
-    dischargers_ext = n.links[discharger_bool].query("p_nom_extendable").index
-    chargers_ext = n.links[charger_bool].query("p_nom_extendable").index
-
-    eff = n.links.efficiency[dischargers_ext].values
-    lhs = (
-        n.model["Link-p_nom"].loc[chargers_ext]
-        - n.model["Link-p_nom"].loc[dischargers_ext].assign_coords(name=chargers_ext)
-        * eff
-    )
-
-    n.model.add_constraints(lhs == 0, name="Link-charger_ratio")
+    add_charger_ratio_constraints(n, chargers, dischargers, "Link-charger_ratio")
 
 
 def add_lossy_bidirectional_link_constraints(n: pypsa.Network) -> None:
@@ -1052,7 +1016,7 @@ def add_lossy_bidirectional_link_constraints(n: pypsa.Network) -> None:
     ).index
     forwards = backwards.str.replace("-reversed", "")
     lhs = n.model["Link-p_nom"].loc[backwards]
-    rhs = n.model["Link-p_nom"].loc[forwards].assign_coords(name=backwards)
+    rhs = partner_variable(n.model["Link-p_nom"], forwards, backwards)
     n.model.add_constraints(lhs == rhs, name="Link-bidirectional_sync")
 
 
@@ -1121,13 +1085,17 @@ def add_pipe_retrofit_constraint(n: pypsa.Network) -> None:
     if h2_retrofitted_i.empty or gas_pipes_i.empty:
         return
 
+    undated_i = h2_retrofitted_i.str.replace(r"-\d{4}$", "", regex=True)
+    gas_pipes_i = pair_by_name(
+        undated_i, gas_pipes_i, "H2 pipeline retrofitted", "gas pipeline"
+    )
     p_nom = n.model["Link-p_nom"]
 
     config = n.config
     CH4_per_H2 = 1 / config["sector"]["H2_retrofit_capacity_per_CH4"]
-    h2_retrofitted = p_nom.loc[h2_retrofitted_i].assign_coords(name=gas_pipes_i)
-    lhs = p_nom.loc[gas_pipes_i] + CH4_per_H2 * h2_retrofitted
-    rhs = n.links.p_nom[gas_pipes_i]
+    gas_p_nom = partner_variable(p_nom, gas_pipes_i, h2_retrofitted_i)
+    lhs = gas_p_nom + CH4_per_H2 * p_nom.loc[h2_retrofitted_i]
+    rhs = n.links.p_nom[gas_pipes_i].set_axis(h2_retrofitted_i)
     n.model.add_constraints(lhs == rhs, name="Link-pipe_retrofit")
 
 

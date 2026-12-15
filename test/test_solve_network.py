@@ -2,6 +2,8 @@
 #
 # SPDX-License-Identifier: MIT
 
+from collections.abc import Callable
+
 import pandas as pd
 import pypsa
 import pytest
@@ -13,6 +15,7 @@ from scripts.solve_network import (
     add_co2_atmosphere_constraint,
     add_flexible_egs_constraint,
     add_lossy_bidirectional_link_constraints,
+    add_pipe_retrofit_constraint,
     add_retrofit_gas_boiler_constraint,
     add_TES_charger_ratio_constraints,
     add_TES_energy_to_power_ratio_constraints,
@@ -201,6 +204,62 @@ def test_storage_and_bidirectional_constraints_pair_components(
         assert p_nom[f"{tes} discharger"] == pytest.approx(2.0 / eff)
         assert p_nom[f"{loc} battery discharger"] == pytest.approx(3.0 / eff)
         assert p_nom[f"{loc} DC-reversed"] == pytest.approx(4.0)
+
+
+@pytest.mark.parametrize(
+    ("add_constraints", "component", "partner"),
+    [
+        (
+            add_TES_energy_to_power_ratio_constraints,
+            "Store",
+            "B urban central water tanks",
+        ),
+        (
+            add_TES_charger_ratio_constraints,
+            "Link",
+            "B urban central water tanks discharger",
+        ),
+        (add_battery_constraints, "Link", "B battery discharger"),
+    ],
+)
+def test_storage_constraints_reject_unpaired_components(
+    storage_network: pypsa.Network,
+    add_constraints: Callable[[pypsa.Network], None],
+    component: str,
+    partner: str,
+) -> None:
+    storage_network.remove(component, partner)
+    storage_network.optimize.create_model()
+
+    with pytest.raises(ValueError, match="does not pair"):
+        add_constraints(storage_network)
+
+
+@pytest.mark.parametrize("suffix", ["", "-2040"])
+def test_add_pipe_retrofit_constraint_pairs_dated_h2_pipes(suffix: str) -> None:
+    n = pypsa.Network()
+    n.config = {"sector": {"H2_retrofit_capacity_per_CH4": 0.5}}
+    n.add("Bus", ["A gas", "B gas", "A H2", "B H2"])
+    n.add("Load", "B H2", bus="B H2", p_set=4.0)
+    n.add("Generator", "A H2", bus="A H2", p_nom=10.0)
+    n.add(
+        "Link",
+        ["gas pipeline A -> B", f"H2 pipeline retrofitted A -> B{suffix}"],
+        bus0=["A gas", "A H2"],
+        bus1=["B gas", "B H2"],
+        carrier=["gas pipeline", "H2 pipeline retrofitted"],
+        p_nom=[10.0, 0.0],
+        p_nom_extendable=True,
+        capital_cost=[0.0, 1.0],
+    )
+
+    status, _ = n.optimize(
+        extra_functionality=lambda n, _: add_pipe_retrofit_constraint(n),
+        solver_name="highs",
+    )
+
+    assert status == "ok"
+    assert n.links.p_nom_opt.tolist() == pytest.approx([2.0, 4.0])
 
 
 @pytest.mark.parametrize(
