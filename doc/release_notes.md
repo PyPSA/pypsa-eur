@@ -5,7 +5,7 @@
 
 <!-- Upcoming Release -->
 <!-- ================= -->
-* Fix: The operational reserve margin (`electricity: operational_reserve`) no longer fails when a renewable generator has no time-varying availability, e.g. a run-of-river plant at full availability in all snapshots.
+* Fix: The operational reserve margin (`electricity: operational_reserve`) no longer fails when a renewable generator has no time-varying availability, e.g. a run-of-river plant at full availability in all snapshots. With a rolling horizon, the constraints now use the snapshots of the window only, as linopy 1.0 requires.
 
 * Fix: The specific energy demand of printing and media reproduction no longer adds the useful energy on top of the final energy of the same processes. This lowers its electricity and low-temperature heat demand per tonne ([#2476](https://github.com/PyPSA/pypsa-eur/pull/2476)).
 

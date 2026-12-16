@@ -866,7 +866,7 @@ def add_operational_reserve_margin(
     # Right-hand-side
     rhs = EPSILON_LOAD * demand + EPSILON_VRES * potential + CONTINGENCY
 
-    n.model.add_constraints(lhs >= rhs, name="reserve_margin")
+    n.model.add_constraints(lhs >= rhs.loc[sns], name="reserve_margin")
 
     # additional constraint that capacity is not exceeded
 
@@ -883,7 +883,7 @@ def add_operational_reserve_margin(
     capacity_fixed = n.generators.p_nom[fix_i]
     rhs = (p_max_pu[fix_i] * capacity_fixed).reindex(columns=gen_i, fill_value=0)
 
-    n.model.add_constraints(lhs <= rhs, name="Generator-p-reserve-upper")
+    n.model.add_constraints(lhs <= rhs.loc[sns], name="Generator-p-reserve-upper")
 
 
 def add_TES_energy_to_power_ratio_constraints(n: pypsa.Network) -> None:
