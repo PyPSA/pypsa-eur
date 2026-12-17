@@ -5,6 +5,8 @@
 
 <!-- Upcoming Release -->
 <!-- ================= -->
+* Updated the hydro reservoir storage `E_store[TWh]` with values from national operators, ENTSO-E and Quaranta et al. (2024), with the source per country in the new column `E_store_source`, and added AL, ME and MK. The largest changes are FR (9.8 to 3.6 TWh) and RO (12.1 to 2.9 TWh). The file is now retrieved as the dataset `hydro_capacities` instead of being kept in `data/`. This changes results with hydro reservoirs ([#1718](https://github.com/PyPSA/pypsa-eur/issues/1718)).
+
 * Doc: Stricter rules for AI-based contributions, see [AI-based Contributions](contributing.md#ai-based-contributions).
 
 * Fix: `cluster_network` and the custom constraints in `solve_network` now also work with linopy 1.0. This covers thermal energy storage, battery chargers, bidirectional links, H2 pipeline and gas boiler retrofitting, and the CO2 limits and budgets of perfect foresight ([#2488](https://github.com/PyPSA/pypsa-eur/pull/2488)).

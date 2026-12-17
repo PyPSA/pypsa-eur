@@ -42,7 +42,7 @@ def get_compose_inputs(w):
             or (foresight != "overnight" and horizon == horizons[0])
             else []
         ),
-        hydro_capacities=ancient("data/hydro_capacities.csv"),
+        hydro_capacities=rules.retrieve_hydro_capacities.output["csv"],
         unit_commitment="data/unit_commitment.csv",
         fuel_price=(
             resources("monthly_fuel_price.csv")

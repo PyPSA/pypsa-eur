@@ -289,7 +289,7 @@ class _HydroConfig(BaseModel):
         "energy_capacity_totals_by_country", "estimate_by_large_installations"
     ] = Field(
         "energy_capacity_totals_by_country",
-        description="Method to set the storage capacity of hydro reservoirs from the country totals `E_store` in `data/hydro_capacities.csv`, at least 0.2 TWh. `energy_capacity_totals_by_country` spreads the storage missing from the power plant data over all reservoir units of a country by `p_nom`. `estimate_by_large_installations` gives all reservoir units of a country `E_store / p_nom_discharge` hours. In countries without totals, units keep their listed storage or get 6 hours.",
+        description="Method to set the storage capacity of hydro reservoirs from the country totals `E_store` of the `hydro_capacities` dataset, at least 0.2 TWh. `energy_capacity_totals_by_country` spreads the storage missing from the power plant data over all reservoir units of a country by `p_nom`. `estimate_by_large_installations` gives all reservoir units of a country `E_store / p_nom_discharge` hours. In countries without totals, units keep their listed storage or get 6 hours.",
     )
     flatten_dispatch: bool = Field(
         False,
