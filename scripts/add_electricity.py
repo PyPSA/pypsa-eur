@@ -815,7 +815,7 @@ def attach_hydro(
         hydro_stats = pd.read_csv(
             hydro_capacities, comment="#", na_values="-", index_col=0
         )
-        e_target = hydro_stats["E_store[TWh]"].clip(lower=0.2) * 1e6
+        e_target = hydro_stats["E_store[TWh]"] * 1e6
         listed_max_hours = hydro.max_hours.fillna(0)
 
         if hydro_max_hours == "energy_capacity_totals_by_country":
