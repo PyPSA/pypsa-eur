@@ -933,6 +933,7 @@ sector:
   methanation: true
   coal_cc: false
   ccgt_cc: false
+  ccgt_cc_efficiency_penalty: 0.074
   dac: true
   rock_weathering:
     enable: false

@@ -5,6 +5,8 @@
 
 <!-- Upcoming Release -->
 <!-- ================= -->
+* Fix: Gas CCGTs with post-combustion carbon capture (`sector: ccgt_cc`) now use a whole-plant efficiency penalty from the new option `sector: ccgt_cc_efficiency_penalty` (default 0.074, i.e. 7.4 percentage points at 95% capture, interpolated from IEAGHG 2020-07) instead of the per-tonne cement capture inputs, which understated the penalty for dilute gas turbine exhaust by about half (3.6 points). With 2050 costs the `CCGT CC` efficiency drops from 56.4% to 52.6% (LHV). Coal CC and methanol CC are unchanged ([#2487](https://github.com/PyPSA/pypsa-eur/issues/2487)).
+
 * Fix: `cluster_network` and the custom constraints in `solve_network` now also work with linopy 1.0. This covers thermal energy storage, battery chargers, bidirectional links, H2 pipeline and gas boiler retrofitting, and the CO2 limits and budgets of perfect foresight ([#2488](https://github.com/PyPSA/pypsa-eur/pull/2488)).
 
 * Fix: The specific energy demand of printing and media reproduction no longer adds the useful energy on top of the final energy of the same processes. This lowers its electricity and low-temperature heat demand per tonne ([#2476](https://github.com/PyPSA/pypsa-eur/pull/2476)).

@@ -889,6 +889,10 @@ class SectorConfig(BaseModel):
         False,
         description="Add option for gas CCGTs with post-combustion carbon capture.",
     )
+    ccgt_cc_efficiency_penalty: float = Field(
+        0.074,
+        description="Absolute reduction in CCGT electrical efficiency (percentage points, not relative) due to post-combustion carbon capture, i.e. steam extraction for solvent regeneration plus capture, fan, pump and compression electricity. Whole-plant studies of combined cycles with post-combustion capture find penalties of 6.7 to 7.9 points (IEAGHG 2020-07: 6.7 points at 90% capture, 7.9 points at 98.5% capture; IEAGHG 2012/8 and Wood 2018 in the same range). The default 0.074 interpolates IEAGHG 2020-07 to the 95% capture rate of the cement capture technology data. A whole-plant value is used for gas because the per-tonne inputs of cement capture (20% CO2 kiln flue gas, district-heating steam extraction factor) understate the penalty for dilute gas turbine exhaust (2-4% CO2) by about half.",
+    )
     dac: bool = Field(True, description="Add option for Direct Air Capture (DAC).")
     rock_weathering: _RockWeatheringConfig = Field(
         default_factory=_RockWeatheringConfig,

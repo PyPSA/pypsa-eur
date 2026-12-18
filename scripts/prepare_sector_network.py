@@ -2358,10 +2358,11 @@ def add_h2_gas_infrastructure(
             * co2_intensity,  # NB: fixed cost is per MWel
             marginal_cost=costs.at["CCGT", "efficiency"]
             * costs.at["CCGT", "VOM"],  # NB: VOM is per MWel
+            # Whole-plant penalty from config: the per-tonne cement capture
+            # inputs understate the capture penalty for dilute gas turbine
+            # exhaust by about half (see ccgt_cc_efficiency_penalty).
             efficiency=costs.at["CCGT", "efficiency"]
-            - capture_efficiency_loss(
-                costs, co2_intensity, "cement capture", costs.at["CCGT", "c_v"]
-            ),
+            - options["ccgt_cc_efficiency_penalty"],
             efficiency2=co2_intensity
             * (1 - costs.at["cement capture", "capture_rate"]),
             efficiency3=co2_intensity * costs.at["cement capture", "capture_rate"],
