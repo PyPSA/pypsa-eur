@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../schema.default.json
+# SPDX-FileCopyrightText: Contributors to PyPSA-Eur <https://github.com/pypsa/pypsa-eur>
+#
+# SPDX-License-Identifier: CC0-1.0
+
+# Builds the hourly nuclear availability of France in 2023 from the ENTSO-E API, per
+# power plant, bus and country. The outage year follows from the snapshots
+# (`typical` settings do not apply), and the power plants need the clustered network:
+#
+#   snakemake -call resources/test-nuclear-historical/graphs/conventional_availability_profiles_nuclear.pdf \
+#     resources/test-nuclear-historical/maps/conventional_availability_profiles_nuclear.html \
+#     --configfile config/test/config.nuclear-historical.yaml
+#
+# Needs ENTSOE_API_TOKEN (e.g. in .env), so it is not part of the integration tests.
+
+run:
+  name: test-nuclear-historical
+  disable_progressbar: true
+  shared_resources:
+    policy: false
+
+countries:
+- FR
+
+snapshots:
+  start: "2023-01-01 00:00"
+  end: "2023-12-31 23:00"
+
+conventional:
+  availability_profile:
+    enable: true
+    carriers:
+    - nuclear
+    method: historical
+
+data:
+  entsoe_unavailability:
+    source: build
+  entsoe_actual_generation:
+    source: build

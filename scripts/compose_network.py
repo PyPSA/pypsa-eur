@@ -15,13 +15,17 @@ perfect foresight run, existing capacities are added (`add_existing_baseyear`).
 In later myopic horizons, the optimised capacities of the previous horizon's
 solved network are carried over as brownfield (`add_brownfield`). Under
 perfect foresight, the horizon is stacked onto the previous composed network
-to form a multi-period network (`prepare_perfect_foresight`). Finally, CO2
+to form a multi-period network (`prepare_perfect_foresight`). With
+`conventional: availability_profile: enable`, the time-varying availability of
+conventional generators and links from reported outages is then set for all of
+them at once (`attach_conventional_availability_profiles`). Finally, CO2
 budget constraints and configured adjustments to costs and potentials are
 applied and the network is exported for solving.
 """
 
 import logging
 
+import pandas as pd
 import pypsa
 
 from scripts._helpers import (
@@ -32,11 +36,12 @@ from scripts._helpers import (
 )
 from scripts.add_brownfield import adjust_renewable_capacity_limits
 from scripts.add_brownfield import main as apply_brownfield
-from scripts.add_electricity import main as add_electricity_components
 from scripts.add_electricity import (
+    attach_conventional_availability_profiles,
     sanitize_carriers,
     sanitize_locations,
 )
+from scripts.add_electricity import main as add_electricity_components
 from scripts.add_existing_baseyear import main as add_existing_capacities
 from scripts.prepare_network import (
     apply_co2_budget_constraints,
@@ -125,6 +130,16 @@ if __name__ == "__main__":
     if foresight == "perfect":
         n = prepare_perfect_foresight(n, n_previous, params, current_horizon)
         apply_phase_outs(n, phase_outs, horizons)
+
+    # after all conventional plants are added
+    if params.conventional["availability_profile"]["enable"]:
+        attach_conventional_availability_profiles(
+            n,
+            pd.read_csv(
+                inputs.conventional_availability_profiles,
+                dtype={"bus": str, "unit": str},
+            ),
+        )
 
     apply_co2_budget_constraints(
         n, inputs=inputs, params=params, nyears=nyears, current_horizon=current_horizon

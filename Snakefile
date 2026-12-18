@@ -113,6 +113,14 @@ CORE_OUTPUTS = [
     RESULTS + "graphs/energy.pdf",
     RESULTS + "graphs/balances_energy.pdf",
 ]
+if config["conventional"]["availability_profile"]["enable"]:
+    CORE_OUTPUTS += expand(
+        resources("graphs/conventional_availability_profiles_{carrier}.pdf"),
+        carrier=config["conventional"]["availability_profile"]["carriers"],
+    ) + expand(
+        resources("maps/conventional_availability_profiles_{carrier}.html"),
+        carrier=config["conventional"]["availability_profile"]["carriers"],
+    )
 
 # Network and timeseries plots (excluded for perfect foresight)
 if config["foresight"] != "perfect":
