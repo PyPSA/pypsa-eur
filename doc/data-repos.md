@@ -140,11 +140,6 @@ New data should generally not be added to the data, but externally retrieved in 
 - **License:** unknown
 - **Description:** Contains standard heat load profiles based on data from BDEW (German Association of Energy and Water Industries).
 
-`data/hydro_capacities.csv`
-
-!!! warning
-    The provenance of the data is unclear. We will improve this in the future.
-
 `data/links_p_nom.csv`
 
 - **Source:** Wikipedia

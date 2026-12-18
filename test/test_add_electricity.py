@@ -130,10 +130,11 @@ def test_estimate_efficiency():
     "method, expected",
     [
         # AA0 keeps its 4 TWh and gets the 6 TWh missing. BB's 5 TWh missing are
-        # split 1:4 by p_nom on top of the listed 2 and 3 TWh.
-        ("energy_capacity_totals_by_country", [10000.0, 3000.0, 1750.0]),
+        # split 1:4 by p_nom on top of the listed 2 and 3 TWh. CC keeps its small
+        # total of 0.05 TWh.
+        ("energy_capacity_totals_by_country", [10000.0, 3000.0, 1750.0, 50.0]),
         # E_store / p_nom_discharge
-        ("estimate_by_large_installations", [10000.0, 2000.0, 2000.0]),
+        ("estimate_by_large_installations", [10000.0, 2000.0, 2000.0, 50.0]),
     ],
 )
 def test_attach_hydro_max_hours(tmp_path, method, expected):
@@ -143,25 +144,26 @@ def test_attach_hydro_max_hours(tmp_path, method, expected):
     ppl = pd.DataFrame(
         {
             "carrier": "hydro",
-            "bus": ["AA0", "BB0", "BB1"],
-            "country": ["AA", "BB", "BB"],
-            "p_nom": [1000.0, 1000.0, 4000.0],
-            "max_hours": [4000.0, 2000.0, 750.0],
+            "bus": ["AA0", "BB0", "BB1", "CC0"],
+            "country": ["AA", "BB", "BB", "CC"],
+            "p_nom": [1000.0, 1000.0, 4000.0, 1000.0],
+            "max_hours": [4000.0, 2000.0, 750.0, np.nan],
         },
-        index=["AA0 hydro", "BB0 hydro", "BB1 hydro"],
+        index=["AA0 hydro", "BB0 hydro", "BB1 hydro", "CC0 hydro"],
     )
     costs = pd.DataFrame(
         {"CO2 intensity": 0.0, "capital_cost": 0.0, "marginal_cost": 0.0},
         index=["hydro"],
     )
     totals = pd.DataFrame(
-        {"E_store[TWh]": 10.0, "p_nom_discharge[GW]": [1.0, 5.0]}, index=["AA", "BB"]
+        {"E_store[TWh]": [10.0, 10.0, 0.05], "p_nom_discharge[GW]": [1.0, 5.0, 1.0]},
+        index=["AA", "BB", "CC"],
     )
     totals.to_csv(tmp_path / "hydro_capacities.csv")
     times = pd.date_range("2013-01-01", periods=2, freq="h")
     xr.DataArray(
-        np.zeros((2, 2)),
-        coords={"time": times, "countries": ["AA", "BB"]},
+        np.zeros((2, 3)),
+        coords={"time": times, "countries": ["AA", "BB", "CC"]},
         dims=["time", "countries"],
     ).to_netcdf(tmp_path / "profile_hydro.nc")
 
