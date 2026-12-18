@@ -434,6 +434,23 @@ if (COUNTRY_HDD_DATASET := dataset_version("country_hdd"))["source"] in ["archiv
             copy2(input[0], output[0])
 
 
+if (HYDRO_FILLING_LEVELS_DATASET := dataset_version("hydro_filling_levels"))[
+    "source"
+] in [
+    "primary",
+    "archive",
+]:
+
+    rule retrieve_hydro_filling_levels:
+        """Retrieves observed filling levels of hydro reservoirs per country."""
+        input:
+            csv=storage(HYDRO_FILLING_LEVELS_DATASET["url"]),
+        output:
+            csv=f"{HYDRO_FILLING_LEVELS_DATASET['folder']}/hydro_filling_levels.csv",
+        run:
+            copy2(input["csv"], output["csv"])
+
+
 if (COSTS_DATASET := dataset_version("costs"))["source"] in [
     "primary",
     "archive",
