@@ -10,7 +10,7 @@ assignees: ''
 
 <!-- Please do not post usage questions here. Ask them on the PyPSA Discord server: https://discord.gg/AnuJBk23FU -->
 
-<!-- Please write this issue description yourself. Any potentially verbose AI-generated content should be marked.-->
+<!-- Please write this issue description yourself; do not post unedited AI-generated content.-->
 
 ## Describe the feature you'd like to see
 
