@@ -381,6 +381,10 @@ class DataConfig(BaseModel):
         default_factory=_DataSourceConfig,
         description="Country HDD data source configuration.",
     )
+    hydro_filling_levels: _DataSourceConfig = Field(
+        default_factory=lambda: _DataSourceConfig(source="primary"),
+        description="Observed filling levels of hydro reservoirs per country, used by `solving: options: hydro_reservoir_level`.",
+    )
     natura: _DataSourceConfig = Field(
         default_factory=_DataSourceConfig,
         description="Natura data source configuration.",

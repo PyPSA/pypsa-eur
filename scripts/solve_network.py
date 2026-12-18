@@ -438,6 +438,172 @@ def add_load_balance_components(
         )
 
 
+def get_observed_hydro_level(
+    filling_levels: pd.DataFrame, day: pd.Timestamp, exact: bool = False
+) -> pd.Series:
+    """
+    Observed filling level of hydro reservoirs per country on `day`.
+
+    Levels are interpolated in time between the observed values. A series is
+    not extrapolated, except that its first and last values also apply up to 7
+    days before and after.
+
+    Parameters
+    ----------
+    filling_levels : pd.DataFrame
+        Observed filling levels with columns `country`, `date` and `fill`
+        (fraction of the energy capacity)
+    day : pd.Timestamp
+        Day of the filling level
+    exact : bool, optional
+        Use the level on `day` itself, e.g. for hindcasts. Otherwise, or if the
+        series does not cover `day`, the mean level on the same day of the year
+        over all years is used.
+
+    Returns
+    -------
+    pd.Series
+        Filling level per country
+    """
+    fill = filling_levels.pivot_table(index="date", columns="country", values="fill")
+    week = pd.Timedelta(days=7)
+    days = pd.date_range(fill.index[0] - week, fill.index[-1] + week, freq="D")
+    fill = (
+        fill.reindex(fill.index.union(days))
+        .interpolate("time", limit_area="inside")
+        .reindex(days)
+        .ffill(limit=7)
+        .bfill(limit=7)
+    )
+    day = day.normalize()
+    # 29 February only exists in leap years
+    month, dom = day.month, min(day.day, 28) if day.month == 2 else day.day
+    level = fill[(fill.index.month == month) & (fill.index.day == dom)].mean()
+    if exact:
+        on_day = fill.reindex([day]).iloc[0]
+        if missing := ", ".join(on_day.index[on_day.isna()]):
+            logger.info(
+                f"No observed hydro reservoir level on {day:%Y-%m-%d} for {missing}, "
+                "using the mean level on that day of the year."
+            )
+        level = on_day.fillna(level)
+    return level
+
+
+def get_hydro_level(
+    level: str | float | dict,
+    country: pd.Series,
+    day: pd.Timestamp,
+    filling_levels: pd.DataFrame,
+    fallback: float,
+) -> pd.Series:
+    """
+    Filling level per hydro reservoir for a setting of `hydro_reservoir_level`.
+
+    Parameters
+    ----------
+    level : str, float or dict
+        `average` or `historical` for observed levels, one level for all
+        countries, or levels by country with an optional `default`
+    country : pd.Series
+        Country per hydro reservoir
+    day : pd.Timestamp
+        Day of the filling level
+    filling_levels : pd.DataFrame
+        Observed filling levels, see `get_observed_hydro_level`
+    fallback : float
+        Level of countries without observed levels
+
+    Returns
+    -------
+    pd.Series
+        Filling level per hydro reservoir, NaN for countries without a level
+    """
+    if level in ["average", "historical"]:
+        level = get_observed_hydro_level(filling_levels, day, level == "historical")
+        return country.map(level).fillna(fallback)
+    if isinstance(level, dict):
+        return country.map(level).fillna(level.get("default", np.nan))
+    return pd.Series(level, index=country.index)
+
+
+def set_hydro_reservoir_level(
+    n: pypsa.Network,
+    hydro_level: dict,
+    filling_levels: str,
+    rolling_horizon: bool = False,
+) -> None:
+    """
+    Set the filling level of hydro reservoirs before the first and after the
+    last snapshot, instead of cyclic storage.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network instance
+    hydro_level : dict
+        Settings of `solving: options: hydro_reservoir_level`
+    filling_levels : str
+        Path to the observed filling levels per country
+    rolling_horizon : bool, optional
+        With rolling horizon, the end level stays free, because the last horizon
+        may be unable to refill the reservoirs.
+    """
+    hydro = n.storage_units.query("carrier == 'hydro'")
+    if hydro.empty:
+        return
+
+    country = hydro.bus.map(n.buses.country)
+    e_capacity = hydro.p_nom * hydro.max_hours
+    snapshots = n.snapshots.get_level_values(-1)
+    observed = pd.read_csv(filling_levels, parse_dates=["date"])
+    fallback = hydro_level["fallback"]
+
+    initial = get_hydro_level(
+        hydro_level["initial"], country, snapshots[0], observed, fallback
+    )
+    if initial.isna().any():
+        missing = ", ".join(country[initial.isna()].unique())
+        raise ValueError(f"No initial hydro reservoir level for {missing}.")
+
+    n.storage_units.loc[hydro.index, "cyclic_state_of_charge"] = False
+    n.storage_units.loc[hydro.index, "state_of_charge_initial"] = initial * e_capacity
+    logger.info(
+        "Initial hydro reservoir level: "
+        + ", ".join(f"{c} {v:.0%}" for c, v in initial.groupby(country).first().items())
+    )
+
+    final = hydro_level["final"]
+    if final is None:
+        return
+    if rolling_horizon:
+        logger.info("Final hydro reservoir level is ignored with rolling horizon.")
+        return
+
+    if final == "initial":
+        final = initial
+    else:
+        # state of charge at the end of the last snapshot
+        end = snapshots[-1] + pd.Timedelta(hours=n.snapshot_weightings.stores.iloc[-1])
+        final = get_hydro_level(final, country, end, observed, fallback).dropna()
+
+    # reservoirs only fill from inflow, so the final level must be reachable
+    inflow = n.get_switchable_as_dense("StorageUnit", "inflow")[final.index]
+    inflow = inflow.multiply(n.snapshot_weightings.stores, axis=0).sum()
+    shortfall = (final - initial[final.index]) * e_capacity[final.index] - inflow
+    if (shortfall > 1e-3).any():
+        units = ", ".join(shortfall.index[shortfall > 1e-3])
+        raise ValueError(f"Final hydro reservoir level not reachable for {units}.")
+
+    n.storage_units_t.state_of_charge_set.loc[n.snapshots[-1], final.index] = (
+        final * e_capacity[final.index]
+    )
+    logger.info(
+        "Final hydro reservoir level: "
+        + ", ".join(f"{c} {v:.0%}" for c, v in final.groupby(country).first().items())
+    )
+
+
 def prepare_network(
     n: pypsa.Network,
     config: dict,
@@ -447,6 +613,7 @@ def prepare_network(
     co2_sequestration_potential: dict[str, float],
     limit_max_growth: dict[str, Any] | None = None,
     rolling_horizon: bool = False,
+    hydro_filling_levels: str | None = None,
 ) -> None:
     """
     Prepare network with various constraints and modifications.
@@ -465,6 +632,8 @@ def prepare_network(
         The current planning horizon year or None for perfect foresight
     co2_sequestration_potential : Dict[str, float]
         CO2 sequestration potential constraints by year
+    hydro_filling_levels : str, optional
+        Path to the observed filling levels of hydro reservoirs per country
 
     Returns
     -------
@@ -546,9 +715,16 @@ def prepare_network(
     # rolling horizon disables cyclic storage
     if rolling_horizon:
         n.storage_units.cyclic_state_of_charge = False
-        n.storage_units.state_of_charge_initial = 0
+        n.storage_units.state_of_charge_initial = 0.0
         n.stores.e_cyclic = False
         n.stores.e_initial = 0
+
+    if (hydro_level := solve_opts.get("hydro_reservoir_level", {})).get(
+        "enable", False
+    ):
+        set_hydro_reservoir_level(
+            n, hydro_level, hydro_filling_levels, rolling_horizon=rolling_horizon
+        )
 
 
 def add_CCL_constraints(
@@ -1451,6 +1627,7 @@ if __name__ == "__main__":
         co2_sequestration_potential=snakemake.params["co2_sequestration_potential"],
         limit_max_growth=snakemake.params["sector"]["limit_max_growth"],
         rolling_horizon=cf_solving["rolling_horizon"],
+        hydro_filling_levels=snakemake.input.hydro_filling_levels,
     )
 
     # Determine solve mode

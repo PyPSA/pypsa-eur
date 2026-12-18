@@ -5,6 +5,8 @@
 
 <!-- Upcoming Release -->
 <!-- ================= -->
+* Feature: New option `solving: options: hydro_reservoir_level` to set the filling level of hydro reservoirs before the first and after the last snapshot, instead of cyclic storage or, with `rolling_horizon`, empty reservoirs. By default, reservoirs start and end at the mean observed level on that day of the year from the new dataset `hydro_filling_levels`; `historical` uses the observed level on that day, e.g. for hindcasts. Disabled by default.
+
 * Doc: Stricter rules for AI-based contributions, see [AI-based Contributions](contributing.md#ai-based-contributions).
 
 * Fix: `cluster_network` and the custom constraints in `solve_network` now also work with linopy 1.0. This covers thermal energy storage, battery chargers, bidirectional links, H2 pipeline and gas boiler retrofitting, and the CO2 limits and budgets of perfect foresight ([#2488](https://github.com/PyPSA/pypsa-eur/pull/2488)).
