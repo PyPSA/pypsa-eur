@@ -8,7 +8,7 @@ Solving configuration.
 See docs in https://pypsa-eur.readthedocs.io/en/latest/configuration/#solving_cf
 """
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, PositiveFloat, field_validator, model_validator
 
@@ -113,6 +113,29 @@ class _LoadSinksConfig(ConfigModel):
         return self
 
 
+class _HydroReservoirLevelConfig(ConfigModel):
+    """Configuration for `solving.options.hydro_reservoir_level` settings."""
+
+    enable: bool = Field(
+        False,
+        description="Set the filling level of hydro reservoirs before the first and after the last snapshot instead of cyclic storage (or empty reservoirs with `rolling_horizon`).",
+    )
+    initial: Literal["average", "historical"] | float | dict[str, float] = Field(
+        "average",
+        description="Filling level before the first snapshot as a fraction of the energy capacity. `average` uses the mean observed level on that day of the year, `historical` the observed level on that day, both from the dataset `hydro_filling_levels`. If given as dictionary, specify one value per country or provide a default value with key `default`.",
+    )
+    final: (
+        Literal["initial", "average", "historical"] | float | dict[str, float] | None
+    ) = Field(
+        "initial",
+        description="Filling level after the last snapshot. `initial` uses the level before the first snapshot, `null` leaves it free. Other values as for `initial`; countries missing in a dictionary without `default` are left free. Ignored with `rolling_horizon`.",
+    )
+    fallback: float = Field(
+        0.5,
+        description="Filling level for countries without observed levels.",
+    )
+
+
 class _SolvingOptionsConfig(BaseModel):
     """Configuration for `solving.options` settings."""
 
@@ -143,6 +166,10 @@ class _SolvingOptionsConfig(BaseModel):
     rolling_horizon: bool = Field(
         False,
         description="Switch for rule `solve_network` whether to optimize the network in a rolling horizon manner instead of capacity expansion, where the snapshot range is split into slices of size `horizon` which are solved consecutively. This setting has currently no effect on sector-coupled networks.",
+    )
+    hydro_reservoir_level: _HydroReservoirLevelConfig = Field(
+        default_factory=_HydroReservoirLevelConfig,
+        description="Filling level of hydro reservoirs at the start and the end of the optimisation.",
     )
     seed: int = Field(
         123, description="Random seed for increased deterministic behaviour."

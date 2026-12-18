@@ -62,6 +62,7 @@ if __name__ == "__main__":
         co2_sequestration_potential=snakemake.params["co2_sequestration_potential"],
         limit_max_growth=snakemake.params["sector"]["limit_max_growth"],
         rolling_horizon=rolling_horizon,
+        hydro_filling_levels=snakemake.input.hydro_filling_levels,
     )
 
     logging_frequency = snakemake.config.get("solving", {}).get(

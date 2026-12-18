@@ -1351,6 +1351,11 @@ solving:
     noisy_costs: true
     skip_iterations: true
     rolling_horizon: false
+    hydro_reservoir_level:
+      enable: false
+      initial: average
+      final: initial
+      fallback: 0.5
     seed: 123
     custom_extra_functionality: ../data/custom_extra_functionality.py
     io_api:
