@@ -554,8 +554,9 @@ if __name__ == "__main__":
         new_lines_df["type"] = new_lines_df["type"].fillna(line_type)
         new_lines_df["num_parallel"] = new_lines_df["num_parallel"].fillna(2)
         if "underground" in new_lines_df.columns:
+            # Fill missing values before casting: bool(NaN) is True, which would mark lines without an underground attribute (e.g. NEP) as cables.
             new_lines_df["underground"] = (
-                new_lines_df["underground"].astype("bool").fillna(False)
+                new_lines_df["underground"].astype("boolean").fillna(False).astype(bool)
             )
         # Add carrier types of lines
         new_lines_df["carrier"] = "AC"

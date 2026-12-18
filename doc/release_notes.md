@@ -4,6 +4,7 @@
 # Release Notes
 
 <!-- Upcoming Release -->
+* Fix: New transmission project lines without an `underground` attribute (e.g. all NEP lines) were wrongly marked as underground cables, because missing values were cast to `True`. They are now treated as overhead lines, so dynamic line rating applies to them. This changes results with `transmission_projects: include: nep: true` and dynamic line rating.
 <!-- ================= -->
 * Doc: Stricter rules for AI-based contributions, see [AI-based Contributions](contributing.md#ai-based-contributions).
 
