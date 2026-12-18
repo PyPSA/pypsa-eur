@@ -5,6 +5,8 @@
 
 <!-- Upcoming Release -->
 <!-- ================= -->
+* Doc: Stricter rules for AI-based contributions, see [AI-based Contributions](contributing.md#ai-based-contributions).
+
 * Fix: `cluster_network` and the custom constraints in `solve_network` now also work with linopy 1.0. This covers thermal energy storage, battery chargers, bidirectional links, H2 pipeline and gas boiler retrofitting, and the CO2 limits and budgets of perfect foresight ([#2488](https://github.com/PyPSA/pypsa-eur/pull/2488)).
 
 * Fix: The specific energy demand of printing and media reproduction no longer adds the useful energy on top of the final energy of the same processes. This lowers its electricity and low-temperature heat demand per tonne ([#2476](https://github.com/PyPSA/pypsa-eur/pull/2476)).
