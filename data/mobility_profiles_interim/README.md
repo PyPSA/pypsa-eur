@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: Contributors to PyPSA-Eur <https://github.com/pypsa/pypsa-eur> -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Temporary tracked copies of BASt per-segment traffic profiles
 
 **This folder is a temporary stop-gap, not a permanent data source.**

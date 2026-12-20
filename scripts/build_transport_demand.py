@@ -182,7 +182,9 @@ def build_transport_demand_segmentation(
         / nodal_transport_data["load factor Heavy goods vehicles"]
     )
 
-    def get_demand(profile, total, nyears, seg):
+    def get_demand(
+        profile: pd.DataFrame, total: pd.Series, nyears: float, seg: str
+    ) -> pd.DataFrame:
         """
         Returns from total demand [mio km] and given profile
         demand time-series in unit [100 km].
@@ -293,7 +295,7 @@ def bev_availability_profile_segmentation(
         "columns"
     )
 
-    def get_avail(traffic, seg):
+    def get_avail(traffic: pd.Series, seg: str) -> pd.DataFrame:
         # maximum share plugged-in availability for respective segment
         avail_max = options["transport_segmentation"]["bev_avail_max"][seg]
         # average share plugged-in availability for respective segment
@@ -362,7 +364,7 @@ def bev_dsm_profile_segmentation(
     the per-segment restriction settings in `transport_segmentation`.
     """
 
-    def get_dsm(seg):
+    def get_dsm(seg: str) -> pd.DataFrame:
         dsm_week = np.zeros((24 * 7,))
 
         # assuming that at a certain time ("bev_dsm_restriction_time") EVs have to
