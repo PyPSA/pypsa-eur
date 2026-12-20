@@ -1569,7 +1569,10 @@ def input_transport_traffic_data(w) -> dict[str, str]:
             "traffic_data_Lfw": f"{folder_interim}/lfw.csv",
             "traffic_data_Lkw": f"{folder_interim}/lkw.csv",
         }
-    return {"traffic_data_KFZ": f"{folder}/kfz.csv"}
+    return {
+        "traffic_data_KFZ": f"{folder}/kfz.csv",
+        "traffic_data_Pkw": f"{folder}/pkw.csv",
+    }
 
 
 rule build_transport_demand:

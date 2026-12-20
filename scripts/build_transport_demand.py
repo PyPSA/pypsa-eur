@@ -23,6 +23,7 @@ import logging
 import numpy as np
 import pandas as pd
 import pypsa
+import xarray as xr
 
 from scripts._helpers import (
     configure_logging,
@@ -90,44 +91,55 @@ def get_shape(
 
 
 def build_transport_demand(
-    traffic_fn_kfz: str,
+    traffic_fn: str,
+    airtemp_fn: str,
     nodes: pd.Index,
     nodal_transport_data: pd.DataFrame,
     snapshots: pd.DatetimeIndex,
+    options: dict,
     pop_weighted_energy_totals: pd.DataFrame,
     nyears: float,
 ) -> pd.DataFrame:
     """
     Returns transport demand per bus in unit km driven [100 km] for the
-    lumped mode: all motor-vehicle segments summed into one total, shaped with the combined BASt traffic profile.
+    default (non-segmented) mode.
+
+    National energy use for road and non-electric rail transport is converted
+    into driven distance using the average passenger car fuel efficiency,
+    shaped with the combined BASt traffic profile and corrected for the
+    heating/cooling demand of combustion vehicles. The result carries a single
+    transport type "kfz" as first column level.
     """
-    transport_shape = get_shape(traffic_fn_kfz, snapshots, nodes)
+    transport_shape = get_shape(traffic_fn, snapshots, nodes)
 
-    # non-electrified rail share
-    non_elec_rail = 1 - (
-        pop_weighted_energy_totals["electricity rail"]
-        / pop_weighted_energy_totals["total rail"]
+    # get heating demand for correction to demand time series
+    temperature = xr.open_dataarray(airtemp_fn).to_pandas()
+
+    # correction factors for vehicle heating
+    dd_ICE = transport_degree_factor(
+        temperature,
+        options["transport_heating_deadband_lower"],
+        options["transport_heating_deadband_upper"],
+        options["ICE_lower_degree_factor"],
+        options["ICE_upper_degree_factor"],
     )
 
-    # total demand of driven vehicle-km [mio km]
-    pc = nodal_transport_data["mio km-driven Passenger cars"]
-    ptw = nodal_transport_data["mio km-driven Powered two-wheelers"]
-    lcv = nodal_transport_data["mio km-driven Light commercial vehicles"]
-    bus = nodal_transport_data[
-        "mio km-driven Motor coaches, buses and trolley buses"
-    ] + non_elec_rail * nodal_transport_data["mio km-driven Rail passenger"] * (
-        nodal_transport_data["load factor Rail passenger"]
-        / nodal_transport_data["load factor Motor coaches, buses and trolley buses"]
-    )
-    hgv = nodal_transport_data[
-        "mio km-driven Heavy goods vehicles"
-    ] + non_elec_rail * nodal_transport_data["mio km-driven Rail freight"] * (
-        nodal_transport_data["load factor Rail freight"]
-        / nodal_transport_data["load factor Heavy goods vehicles"]
+    # divide out the heating/cooling demand from ICE totals
+    ice_correction = (transport_shape * (1 + dd_ICE)).sum() / transport_shape.sum()
+
+    # unit TWh
+    energy_totals_transport = (
+        pop_weighted_energy_totals["total road"]
+        + pop_weighted_energy_totals["total rail"]
+        - pop_weighted_energy_totals["electricity rail"]
     )
 
-    total = pc + ptw + lcv + bus + hgv
-    demand = transport_shape.multiply(total) * 1e4 * nyears
+    # average fuel efficiency in MWh/100 km
+    eff = nodal_transport_data["average fuel efficiency"]
+
+    demand = (transport_shape.multiply(energy_totals_transport) * 1e6 * nyears).divide(
+        eff * ice_correction
+    )
 
     return pd.concat([demand], keys=["kfz"], axis=1)
 
@@ -235,12 +247,15 @@ def transport_degree_factor(
 
 
 def bev_availability_profile(
-    traffic_fn_kfz: str, snapshots: pd.DatetimeIndex, nodes: pd.Index, options: dict
+    traffic_fn_pc: str, snapshots: pd.DatetimeIndex, nodes: pd.Index, options: dict
 ) -> pd.DataFrame:
     """
-    Derive plugged-in availability for electric vehicles (lumped mode): single combined traffic-count profile, scalar availability bounds.
+    Derive plugged-in availability for passenger electric vehicles (default,
+    non-segmented mode) from the passenger car traffic-count profile and scalar
+    availability bounds.
     """
-    traffic = pd.read_csv(traffic_fn_kfz, skiprows=2, usecols=["count"]).squeeze(
+    # car count in typical week
+    traffic = pd.read_csv(traffic_fn_pc, skiprows=2, usecols=["count"]).squeeze(
         "columns"
     )
     avail_max = options["bev_avail_max"]
@@ -452,15 +467,17 @@ if __name__ == "__main__":
         dsm_profile = bev_dsm_profile_segmentation(snapshots, nodes, options)
     else:
         transport_demand = build_transport_demand(
-            traffic_fn_kfz=snakemake.input.traffic_data_KFZ,
+            traffic_fn=snakemake.input.traffic_data_KFZ,
+            airtemp_fn=snakemake.input.temp_air_total,
             nodes=nodes,
             nodal_transport_data=nodal_transport_data,
             snapshots=snapshots,
+            options=options,
             pop_weighted_energy_totals=pop_weighted_energy_totals,
             nyears=nyears,
         )
         avail_profile = bev_availability_profile(
-            snakemake.input.traffic_data_KFZ, snapshots, nodes, options
+            snakemake.input.traffic_data_Pkw, snapshots, nodes, options
         )
         dsm_profile = bev_dsm_profile(snapshots, nodes, options)
 

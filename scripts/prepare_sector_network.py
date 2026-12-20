@@ -2628,7 +2628,7 @@ def add_EVs(
     options: dict,
 ) -> None:
     """
-    Add electric vehicle (EV) infrastructure for segmented transport types to the network.
+    Add electric vehicle (EV) infrastructure to the network (default, non-segmented mode).
 
     Creates EV batteries, chargers, and optional vehicle-to-grid (V2G) components
     with temperature-dependent efficiency and demand-side management capabilities.
@@ -2647,7 +2647,7 @@ def add_EVs(
     electric_share : pd.Series
         Share of electric vehicles per node
     number_cars : pd.Series
-        Whole-fleet number of cars per node (summed across all vehicle segments)
+        Number of passenger cars per node
     temperature : pd.DataFrame
         Ambient temperature per node and timestamp
     spatial : SimpleNamespace
@@ -3173,7 +3173,7 @@ def add_land_transport(
                     dsm_profile[transport_type][nodes],
                     p_set,
                     shares.loc["electric", transport_type],
-                    number_cars.sum(axis=1),
+                    number_cars["Number Passenger cars"],
                     temperature,
                     spatial=spatial,
                     options=options,
