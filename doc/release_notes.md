@@ -5,6 +5,8 @@
 
 <!-- Upcoming Release -->
 <!-- ================= -->
+* Doc: Stricter rules for AI-based contributions, see [AI-based Contributions](contributing.md#ai-based-contributions).
+
 * The `sector: shipping_oil_efficiency` assumption (0.40) is now documented against the Fourth IMO GHG Study 2020: nameplate engine efficiency is higher, but 0.40 is kept as a conservative fleet-average, whole-ship value, and shipping demand in oil-equivalent energy means mainly the ratios between fuel efficiencies matter ([#555](https://github.com/PyPSA/pypsa-eur/issues/555)).
 
 * Fix: `cluster_network` and the custom constraints in `solve_network` now also work with linopy 1.0. This covers thermal energy storage, battery chargers, bidirectional links, H2 pipeline and gas boiler retrofitting, and the CO2 limits and budgets of perfect foresight ([#2488](https://github.com/PyPSA/pypsa-eur/pull/2488)).
