@@ -233,12 +233,14 @@ def transport_degree_factor(
 
 
 def bev_availability_profile(
-    fn_kfz: str, snapshots: pd.DatetimeIndex, nodes: pd.Index, options: dict
+    traffic_fn_kfz: str, snapshots: pd.DatetimeIndex, nodes: pd.Index, options: dict
 ) -> pd.DataFrame:
     """
     Derive plugged-in availability for electric vehicles (lumped mode): single combined traffic-count profile, scalar availability bounds.
     """
-    traffic = pd.read_csv(fn_kfz, skiprows=2, usecols=["count"]).squeeze("columns")
+    traffic = pd.read_csv(traffic_fn_kfz, skiprows=2, usecols=["count"]).squeeze(
+        "columns"
+    )
     avail_max = options["bev_avail_max"]
     avail_mean = options["bev_avail_mean"]
 
@@ -262,11 +264,11 @@ def bev_availability_profile(
 
 
 def bev_availability_profile_segmentation(
-    fn_pc: str,
-    fn_ptw: str,
-    fn_bus: str,
-    fn_lcv: str,
-    fn_hgv: str,
+    traffic_fn_pc: str,
+    traffic_fn_ptw: str,
+    traffic_fn_bus: str,
+    traffic_fn_lcv: str,
+    traffic_fn_hgv: str,
     snapshots: pd.DatetimeIndex,
     nodes: pd.Index,
     options: dict,
@@ -275,11 +277,21 @@ def bev_availability_profile_segmentation(
     Derive plugged-in availability for electric vehicles.
     """
     # car count in typical week
-    traffic_pc = pd.read_csv(fn_pc, skiprows=2, usecols=["count"]).squeeze("columns")
-    traffic_ptw = pd.read_csv(fn_ptw, skiprows=2, usecols=["count"]).squeeze("columns")
-    traffic_bus = pd.read_csv(fn_bus, skiprows=2, usecols=["count"]).squeeze("columns")
-    traffic_lcv = pd.read_csv(fn_lcv, skiprows=2, usecols=["count"]).squeeze("columns")
-    traffic_hgv = pd.read_csv(fn_hgv, skiprows=2, usecols=["count"]).squeeze("columns")
+    traffic_pc = pd.read_csv(traffic_fn_pc, skiprows=2, usecols=["count"]).squeeze(
+        "columns"
+    )
+    traffic_ptw = pd.read_csv(traffic_fn_ptw, skiprows=2, usecols=["count"]).squeeze(
+        "columns"
+    )
+    traffic_bus = pd.read_csv(traffic_fn_bus, skiprows=2, usecols=["count"]).squeeze(
+        "columns"
+    )
+    traffic_lcv = pd.read_csv(traffic_fn_lcv, skiprows=2, usecols=["count"]).squeeze(
+        "columns"
+    )
+    traffic_hgv = pd.read_csv(traffic_fn_hgv, skiprows=2, usecols=["count"]).squeeze(
+        "columns"
+    )
 
     def get_avail(traffic, seg):
         # maximum share plugged-in availability for respective segment
@@ -426,11 +438,11 @@ if __name__ == "__main__":
             nyears=nyears,
         )
         avail_profile = bev_availability_profile_segmentation(
-            fn_pc=snakemake.input.traffic_data_Pkw,
-            fn_ptw=snakemake.input.traffic_data_Mot,
-            fn_bus=snakemake.input.traffic_data_Bus,
-            fn_lcv=snakemake.input.traffic_data_Lfw,
-            fn_hgv=snakemake.input.traffic_data_Lkw,
+            traffic_fn_pc=snakemake.input.traffic_data_Pkw,
+            traffic_fn_ptw=snakemake.input.traffic_data_Mot,
+            traffic_fn_bus=snakemake.input.traffic_data_Bus,
+            traffic_fn_lcv=snakemake.input.traffic_data_Lfw,
+            traffic_fn_hgv=snakemake.input.traffic_data_Lkw,
             snapshots=snapshots,
             nodes=nodes,
             options=options,
