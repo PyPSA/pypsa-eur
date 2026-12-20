@@ -128,7 +128,9 @@ if __name__ == "__main__":
         + vehicle_counts["PmA_R1"]
         + vehicle_counts["PmA_R2"]
     )
-    vehicle_counts["mot"] = vehicle_counts["Mot_R1"] + vehicle_counts["Mot_R2"]  # codespell:ignore mot
+    vehicle_counts["mot"] = (
+        vehicle_counts["Mot_R1"] + vehicle_counts["Mot_R2"]
+    )  # codespell:ignore mot
     vehicle_counts["bus"] = vehicle_counts["Bus_R1"] + vehicle_counts["Bus_R2"]
     vehicle_counts["lfw"] = vehicle_counts["Lfw_R1"] + vehicle_counts["Lfw_R2"]
     vehicle_counts["lkw"] = (
