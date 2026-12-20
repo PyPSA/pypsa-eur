@@ -264,9 +264,9 @@ def bev_availability_profile(
 def bev_availability_profile_segmentation(
     fn_pc: str,
     fn_ptw: str,
+    fn_bus: str,
     fn_lcv: str,
     fn_hgv: str,
-    fn_bus: str,
     snapshots: pd.DatetimeIndex,
     nodes: pd.Index,
     options: dict,
@@ -426,14 +426,14 @@ if __name__ == "__main__":
             nyears=nyears,
         )
         avail_profile = bev_availability_profile_segmentation(
-            snakemake.input.traffic_data_Pkw,
-            snakemake.input.traffic_data_Mot,
-            snakemake.input.traffic_data_Bus,
-            snakemake.input.traffic_data_Lfw,
-            snakemake.input.traffic_data_Lkw,
-            snapshots,
-            nodes,
-            options,
+            fn_pc=snakemake.input.traffic_data_Pkw,
+            fn_ptw=snakemake.input.traffic_data_Mot,
+            fn_bus=snakemake.input.traffic_data_Bus,
+            fn_lcv=snakemake.input.traffic_data_Lfw,
+            fn_hgv=snakemake.input.traffic_data_Lkw,
+            snapshots=snapshots,
+            nodes=nodes,
+            options=options,
         )
         dsm_profile = bev_dsm_profile_segmentation(snapshots, nodes, options)
     else:
