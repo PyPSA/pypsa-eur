@@ -8,6 +8,8 @@ Renewable energy configuration.
 See docs in https://pypsa-eur.readthedocs.io/en/latest/configuration/#renewable_cf
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from scripts.lib.validation.config._base import ConfigModel
@@ -46,6 +48,11 @@ class _SolarResourceConfig(BaseModel):
     tracking: str | None = Field(
         None,
         description="Tracking type (e.g., 'horizontal').",
+    )
+    dc_ac_ratio: float = Field(
+        1.25,
+        description="Ratio of module (DC) capacity to inverter (AC) capacity. The availability time series is given per unit of AC capacity and clipped at the inverter limit in each weather grid cell. Capacities, potentials and costs of solar PV refer to AC capacity. The investment cost is scaled from the ratio of 1.25 assumed in the cost data, see `ac_cost_share`.",
+        ge=1,
     )
 
 
@@ -206,7 +213,13 @@ class _SolarConfig(BaseModel):
         1, description="Number of resource classes per clustered region."
     )
     capacity_per_sqkm: float = Field(
-        5.1, description="Allowable density of solar panel placement."
+        5.1, description="Allowable density of solar panel placement (MW AC per sqkm)."
+    )
+    ac_cost_share: float = Field(
+        0.18,
+        description="Share of the investment that scales with inverter (AC) capacity, e.g. inverter and grid connection, at the DC/AC ratio assumed in the cost data. The rest scales with module (DC) capacity. Used to adjust the investment to `resource: dc_ac_ratio`.",
+        ge=0,
+        le=1,
     )
     correction_factor: float = Field(
         1.0,
@@ -272,9 +285,11 @@ class _HydroConfig(BaseModel):
         6,
         description="Maximum state of charge capacity of the pumped-hydro storage (PHS) in terms of hours at full output capacity `p_nom`. Cf. `PyPSA documentation <https://docs.pypsa.org/latest/user-guide/components/storage-units/>`_.",
     )
-    hydro_max_hours: str | float = Field(
+    hydro_max_hours: Literal[
+        "energy_capacity_totals_by_country", "estimate_by_large_installations"
+    ] = Field(
         "energy_capacity_totals_by_country",
-        description="Maximum state of charge capacity of the pumped-hydro storage (PHS) in terms of hours at full output capacity `p_nom` or heuristically determined. Cf. `PyPSA documentation <https://docs.pypsa.org/latest/user-guide/components/storage-units/>`_.",
+        description="Method to set the storage capacity of hydro reservoirs from the country totals `E_store` in `data/hydro_capacities.csv`, at least 0.2 TWh. `energy_capacity_totals_by_country` spreads the storage missing from the power plant data over all reservoir units of a country by `p_nom`. `estimate_by_large_installations` gives all reservoir units of a country `E_store / p_nom_discharge` hours. In countries without totals, units keep their listed storage or get 6 hours.",
     )
     flatten_dispatch: bool = Field(
         False,
@@ -345,6 +360,7 @@ class RenewableConfig(BaseModel):
         default_factory=lambda: _SolarConfig(
             resource=_SolarResourceConfig(tracking="horizontal"),
             capacity_per_sqkm=4.43,
+            ac_cost_share=0.15,
         ),
         alias="solar-hsat",
         description="Solar PV with horizontal single-axis tracking configuration.",

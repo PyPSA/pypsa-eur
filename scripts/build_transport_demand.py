@@ -34,7 +34,9 @@ from scripts._helpers import (
 logger = logging.getLogger(__name__)
 
 
-def build_nodal_transport_data(fn, pop_layout, year):
+def build_nodal_transport_data(
+    fn: str, pop_layout: pd.DataFrame, year: int
+) -> pd.DataFrame:
     # get numbers of car and fuel efficiency per country
     transport_data = pd.read_csv(fn, index_col=[0, 1])
     transport_data = transport_data.xs(year, level="year")
@@ -67,7 +69,12 @@ def build_nodal_transport_data(fn, pop_layout, year):
     return nodal_transport_data
 
 
-def get_shape(traffic_fn):
+def get_shape(
+    traffic_fn: str, snapshots: pd.DatetimeIndex, nodes: pd.Index
+) -> pd.DataFrame:
+    """
+    Returns the normalised annual traffic profile per node from weekly counts.
+    """
     # averaged weekly counts from the year 2010-2015
     traffic = pd.read_csv(traffic_fn, skiprows=2, usecols=["count"]).squeeze("columns")
 
@@ -82,12 +89,19 @@ def get_shape(traffic_fn):
     return transport_shape
 
 
-def build_transport_demand(traffic_fn_kfz, nodes, nodal_transport_data):
+def build_transport_demand(
+    traffic_fn_kfz: str,
+    nodes: pd.Index,
+    nodal_transport_data: pd.DataFrame,
+    snapshots: pd.DatetimeIndex,
+    pop_weighted_energy_totals: pd.DataFrame,
+    nyears: float,
+) -> pd.DataFrame:
     """
     Returns transport demand per bus in unit km driven [100 km] for the
     lumped mode: all motor-vehicle segments summed into one total, shaped with the combined BASt traffic profile.
     """
-    transport_shape = get_shape(traffic_fn_kfz)
+    transport_shape = get_shape(traffic_fn_kfz, snapshots, nodes)
 
     # non-electrified rail share
     non_elec_rail = 1 - (
@@ -119,15 +133,17 @@ def build_transport_demand(traffic_fn_kfz, nodes, nodal_transport_data):
 
 
 def build_transport_demand_segmentation(
-    traffic_fn_pc,
-    traffic_fn_ptw,
-    traffic_fn_bus,
-    traffic_fn_lcv,
-    traffic_fn_hgv,
-    airtemp_fn,
-    nodes,
-    nodal_transport_data,
-):
+    traffic_fn_pc: str,
+    traffic_fn_ptw: str,
+    traffic_fn_bus: str,
+    traffic_fn_lcv: str,
+    traffic_fn_hgv: str,
+    nodes: pd.Index,
+    nodal_transport_data: pd.DataFrame,
+    snapshots: pd.DatetimeIndex,
+    pop_weighted_energy_totals: pd.DataFrame,
+    nyears: float,
+) -> pd.DataFrame:
     """
     Returns transport demand per bus in unit km driven [100 km] for the five distinguishable motor vehicle types:
     - "pkw" - pc = passenger cars,
@@ -137,11 +153,11 @@ def build_transport_demand_segmentation(
     - "hgv" = heavy goods vehicles.
     """
     # get transport shape per vehicle type
-    transport_shape_pc = get_shape(traffic_fn_pc)
-    transport_shape_ptw = get_shape(traffic_fn_ptw)
-    transport_shape_bus = get_shape(traffic_fn_bus)
-    transport_shape_lcv = get_shape(traffic_fn_lcv)
-    transport_shape_hgv = get_shape(traffic_fn_hgv)
+    transport_shape_pc = get_shape(traffic_fn_pc, snapshots, nodes)
+    transport_shape_ptw = get_shape(traffic_fn_ptw, snapshots, nodes)
+    transport_shape_bus = get_shape(traffic_fn_bus, snapshots, nodes)
+    transport_shape_lcv = get_shape(traffic_fn_lcv, snapshots, nodes)
+    transport_shape_hgv = get_shape(traffic_fn_hgv, snapshots, nodes)
 
     # non-electrified rail share
     non_elec_rail = 1 - (
@@ -188,12 +204,12 @@ def build_transport_demand_segmentation(
 
 
 def transport_degree_factor(
-    temperature,
-    deadband_lower=15,
-    deadband_upper=20,
-    lower_degree_factor=0.5,
-    upper_degree_factor=1.6,
-):
+    temperature: pd.DataFrame | pd.Series,
+    deadband_lower: float = 15,
+    deadband_upper: float = 20,
+    lower_degree_factor: float = 0.5,
+    upper_degree_factor: float = 1.6,
+) -> pd.DataFrame | pd.Series:
     """
     Work out how much energy demand in vehicles increases due to heating and
     cooling.
@@ -216,7 +232,9 @@ def transport_degree_factor(
     return dd
 
 
-def bev_availability_profile(fn_kfz, snapshots, nodes, options):
+def bev_availability_profile(
+    fn_kfz: str, snapshots: pd.DatetimeIndex, nodes: pd.Index, options: dict
+) -> pd.DataFrame:
     """
     Derive plugged-in availability for electric vehicles (lumped mode): single combined traffic-count profile, scalar availability bounds.
     """
@@ -244,8 +262,15 @@ def bev_availability_profile(fn_kfz, snapshots, nodes, options):
 
 
 def bev_availability_profile_segmentation(
-    fn_pc, fn_ptw, fn_lcv, fn_hgv, fn_bus, snapshots, nodes, options
-):
+    fn_pc: str,
+    fn_ptw: str,
+    fn_lcv: str,
+    fn_hgv: str,
+    fn_bus: str,
+    snapshots: pd.DatetimeIndex,
+    nodes: pd.Index,
+    options: dict,
+) -> pd.DataFrame:
     """
     Derive plugged-in availability for electric vehicles.
     """
@@ -293,7 +318,9 @@ def bev_availability_profile_segmentation(
     )
 
 
-def bev_dsm_profile(snapshots, nodes, options):
+def bev_dsm_profile(
+    snapshots: pd.DatetimeIndex, nodes: pd.Index, options: dict
+) -> pd.DataFrame:
     """
     Derive BEV demand-side management (DSM) profile (lumped mode): synthetic weekly spike from scalar restriction
     settings, no file input.
@@ -315,7 +342,13 @@ def bev_dsm_profile(snapshots, nodes, options):
     return pd.concat([dsm_periodic], keys=["kfz"], axis=1)
 
 
-def bev_dsm_profile_segmentation(snapshots, nodes, options):
+def bev_dsm_profile_segmentation(
+    snapshots: pd.DatetimeIndex, nodes: pd.Index, options: dict
+) -> pd.DataFrame:
+    """
+    Derive BEV demand-side management (DSM) profile per vehicle segment from
+    the per-segment restriction settings in `transport_segmentation`.
+    """
 
     def get_dsm(seg):
         dsm_week = np.zeros((24 * 7,))
@@ -381,14 +414,16 @@ if __name__ == "__main__":
 
     if options["transport_segmentation_enable"]:
         transport_demand = build_transport_demand_segmentation(
-            snakemake.input.traffic_data_Pkw,
-            snakemake.input.traffic_data_Mot,
-            snakemake.input.traffic_data_Bus,
-            snakemake.input.traffic_data_Lfw,
-            snakemake.input.traffic_data_Lkw,
-            snakemake.input.temp_air_total,
-            nodes,
-            nodal_transport_data,
+            traffic_fn_pc=snakemake.input.traffic_data_Pkw,
+            traffic_fn_ptw=snakemake.input.traffic_data_Mot,
+            traffic_fn_bus=snakemake.input.traffic_data_Bus,
+            traffic_fn_lcv=snakemake.input.traffic_data_Lfw,
+            traffic_fn_hgv=snakemake.input.traffic_data_Lkw,
+            nodes=nodes,
+            nodal_transport_data=nodal_transport_data,
+            snapshots=snapshots,
+            pop_weighted_energy_totals=pop_weighted_energy_totals,
+            nyears=nyears,
         )
         avail_profile = bev_availability_profile_segmentation(
             snakemake.input.traffic_data_Pkw,
@@ -403,15 +438,15 @@ if __name__ == "__main__":
         dsm_profile = bev_dsm_profile_segmentation(snapshots, nodes, options)
     else:
         transport_demand = build_transport_demand(
-            snakemake.input.traffic_data_KFZ,
-            nodes,
-            nodal_transport_data,
+            traffic_fn_kfz=snakemake.input.traffic_data_KFZ,
+            nodes=nodes,
+            nodal_transport_data=nodal_transport_data,
+            snapshots=snapshots,
+            pop_weighted_energy_totals=pop_weighted_energy_totals,
+            nyears=nyears,
         )
         avail_profile = bev_availability_profile(
-            snakemake.input.traffic_data_KFZ,
-            snapshots,
-            nodes,
-            options,
+            snakemake.input.traffic_data_KFZ, snapshots, nodes, options
         )
         dsm_profile = bev_dsm_profile(snapshots, nodes, options)
 

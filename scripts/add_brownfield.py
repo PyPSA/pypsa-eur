@@ -34,17 +34,16 @@ from scripts.add_electricity import flatten
 from scripts.add_existing_baseyear import add_build_year_to_new_assets
 
 logger = logging.getLogger(__name__)
-idx = pd.IndexSlice
 
 
 def add_brownfield(
-    n,
-    n_p,
-    year,
-    h2_retrofit=False,
-    h2_retrofit_capacity_per_ch4=None,
-    capacity_threshold=None,
-):
+    n: pypsa.Network,
+    n_p: pypsa.Network,
+    year: int,
+    h2_retrofit: bool = False,
+    h2_retrofit_capacity_per_ch4: float | None = None,
+    capacity_threshold: float | None = None,
+) -> None:
     """
     Add brownfield capacity from previous network.
 
@@ -127,6 +126,12 @@ def add_brownfield(
         c.static[f"{attr}_nom"] = c.static[f"{attr}_nom_opt"]
         c.static[f"{attr}_nom_extendable"] = False
 
+        # existing industry heat supply may idle, otherwise its minimum part
+        # load is infeasible with falling demand or emission limits
+        if c.name == "Link":
+            industry_heat = c.static.carrier.str.fullmatch("heat.+ industry .+")
+            c.static.loc[industry_heat, "p_min_pu"] = 0.0
+
         n.add(c.name, c.static.index, **c.static)
 
         # copy time-dependent
@@ -173,7 +178,9 @@ def add_brownfield(
             fr = "H2 pipeline retrofitted"
             to = "gas pipeline"
             CH4_per_H2 = 1 / h2_retrofit_capacity_per_ch4
-            already_retrofitted.index = already_retrofitted.index.str.replace(fr, to)
+            already_retrofitted.index = already_retrofitted.index.str.replace(
+                fr, to
+            ).str.removesuffix(f"-{year}")
             remaining_capacity = (
                 pipe_capacity
                 - CH4_per_H2
@@ -210,7 +217,7 @@ def update_transmission_limit(n: pypsa.Network, transmission_limit: str) -> None
     n.global_constraints.loc[f"l{kind}_limit", "constant"] = float(factor) * ref
 
 
-def disable_grid_expansion_if_limit_hit(n):
+def disable_grid_expansion_if_limit_hit(n: pypsa.Network) -> None:
     """
     Check if transmission expansion limit is already reached; then turn off.
 
@@ -273,7 +280,7 @@ def adjust_renewable_profiles(n, input_profiles, params, year):
         pd.Series(dr, index=dr).where(lambda x: x.isin(n.snapshots), pd.NA).ffill()
     )
 
-    for carrier in params["renewable_carriers"]:
+    for carrier in params.electricity["renewable_carriers"]:
         if carrier == "hydro":
             continue
 
@@ -297,7 +304,9 @@ def adjust_renewable_profiles(n, input_profiles, params, year):
             n.generators_t.p_max_pu.loc[:, p_max_pu.columns] = p_max_pu
 
 
-def update_heat_pump_efficiency(n: pypsa.Network, n_p: pypsa.Network, year: int):
+def update_heat_pump_efficiency(
+    n: pypsa.Network, n_p: pypsa.Network, year: int
+) -> None:
     """
     Update the efficiency of heat pumps from previous years to current year
     (e.g. 2030 heat pumps receive 2040 heat pump COPs in 2030).
@@ -319,7 +328,7 @@ def update_heat_pump_efficiency(n: pypsa.Network, n_p: pypsa.Network, year: int)
 
     # get names of heat pumps in previous iteration that cannot be replaced by direct utilisation in this iteration
     heat_pump_idx_previous_iteration = n_p.links.index[
-        n_p.links.index.str.contains("heat pump")
+        n_p.links.index.str.contains("urban central.*heat pump")
         & n_p.links.index.str[:-4].isin(
             n.links_t.efficiency.columns.str.rstrip(  # sources that can be directly used are no longer represented by heat pumps in the dynamic efficiency dataframe
                 str(year)
@@ -338,14 +347,14 @@ def update_heat_pump_efficiency(n: pypsa.Network, n_p: pypsa.Network, year: int)
     # Change efficiency2 for heat pumps that use an explicitly modelled heat source
     # Only update if efficiency2 exists (sector-coupled networks only)
     if "efficiency2" in n_p.links_t and "efficiency2" in n.links_t:
-        previous_iteration_columns = heat_pump_idx_previous_iteration.intersection(
-            n_p.links_t["efficiency2"].columns
-        )
-        current_iteration_columns = corresponding_idx_this_iteration.intersection(
+        previous = heat_pump_idx_previous_iteration
+        current = corresponding_idx_this_iteration
+        # select pairs jointly, as several vintages map to the same current heat pump
+        has_both = previous.isin(n_p.links_t["efficiency2"].columns) & current.isin(
             n.links_t["efficiency2"].columns
         )
-        n_p.links_t["efficiency2"].loc[:, previous_iteration_columns] = (
-            n.links_t["efficiency2"].loc[:, current_iteration_columns].values
+        n_p.links_t["efficiency2"].loc[:, previous[has_both]] = (
+            n.links_t["efficiency2"].loc[:, current[has_both]].values
         )
 
 
@@ -409,8 +418,8 @@ def adjust_renewable_capacity_limits(
     horizon : str
         The current planning horizon year as string
     renewable_carriers : list[str]
-        Renewable carriers of the composed network (electricity-layer carriers
-        plus sector-layer carriers such as rooftop PV)
+        Carriers with a potential in the composed network (electricity-layer
+        carriers plus sector-layer carriers such as rooftop PV or biochar)
 
     Notes
     -----
@@ -419,13 +428,12 @@ def adjust_renewable_capacity_limits(
     Clips p_nom_max to non-negative values.
     """
     for carrier in renewable_carriers:
-        ext_i = (n.generators.carrier == carrier) & ~n.generators.p_nom_extendable
-        grouper = n.generators.loc[ext_i].index.str.replace(
-            f" {carrier}.*$", "", regex=True
-        )
-        existing = n.generators.loc[ext_i, "p_nom"].groupby(grouper).sum()
+        static = n.links if carrier in n.links.carrier.values else n.generators
+        ext_i = (static.carrier == carrier) & ~static.p_nom_extendable
+        grouper = static.loc[ext_i].index.str.replace(f" {carrier}.*$", "", regex=True)
+        existing = static.loc[ext_i, "p_nom"].groupby(grouper).sum()
         existing.index += f" {carrier}-{horizon}"
-        n.generators.loc[existing.index, "p_nom_max"] -= existing
+        static.loc[existing.index, "p_nom_max"] -= existing
 
     # Check if existing capacities are larger than technical potential
     existing_large = n.generators[
@@ -441,6 +449,8 @@ def adjust_renewable_capacity_limits(
         ]
 
     n.generators["p_nom_max"] = n.generators["p_nom_max"].clip(lower=0)
+    limited = n.links.carrier.isin(renewable_carriers)
+    n.links.loc[limited, "p_nom_max"] = n.links.loc[limited, "p_nom_max"].clip(lower=0)
 
 
 def main(
@@ -459,7 +469,8 @@ def main(
 
     update_heat_pump_efficiency(n, n_previous, current_horizon)
 
-    if params.enable_ptes and params.dynamic_ptes_capacity:
+    ptes = params.sector["district_heating"]["ptes"]
+    if ptes["enable"] and ptes["dynamic_capacity"]:
         update_dynamic_ptes_capacity(n, n_previous, current_horizon)
 
     logger.info(
@@ -470,9 +481,9 @@ def main(
         n,
         n_previous,
         current_horizon,
-        h2_retrofit=params["h2_retrofit"],
-        h2_retrofit_capacity_per_ch4=params["h2_retrofit_capacity_per_ch4"],
-        capacity_threshold=params["capacity_threshold"],
+        h2_retrofit=params.sector["H2_retrofit"],
+        h2_retrofit_capacity_per_ch4=params.sector["H2_retrofit_capacity_per_CH4"],
+        capacity_threshold=params.existing_capacities["threshold_capacity"],
     )
     update_transmission_limit(
         n, get(params.electricity["transmission_limit"], current_horizon)

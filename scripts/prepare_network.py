@@ -27,12 +27,11 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 import pypsa
+from pypsa.common import expand_series
 
 from scripts._helpers import (
-    PYPSA_V1,
     get,
 )
-from scripts.add_electricity import set_transmission_costs
 from scripts.co2_budget import (
     bound_value_for_horizon,
     co2_budget_for_horizon,
@@ -40,36 +39,32 @@ from scripts.co2_budget import (
 )
 from scripts.prepare_sector_network import co2_emissions_year, set_temporal_aggregation
 
-# Allow for PyPSA versions <0.35
-if PYPSA_V1:
-    from pypsa.common import expand_series
-else:
-    from pypsa.descriptors import expand_series
-
-
-idx = pd.IndexSlice
-
 logger = logging.getLogger(__name__)
 
 # Conversion constant for CO2 emissions
 GT_TO_TONNES = 1e9  # Gigatonnes to tonnes conversion
 
 
-def modify_attribute(n, adjustments, investment_year, modification="factor"):
+def modify_attribute(
+    n: pypsa.Network,
+    adjustments: dict,
+    investment_year: int | None,
+    modification: str = "factor",
+) -> None:
     if not adjustments[modification]:
         return
     change_dict = adjustments[modification]
-    for c in change_dict.keys():
-        if c not in n.component_attrs.keys():
+    for c in change_dict:
+        if c not in n.component_attrs:
             logger.warning(f"{c} needs to be a PyPSA Component")
             continue
-        for carrier in change_dict[c].keys():
+        for carrier in change_dict[c]:
             ind_i = (
                 n.components[c].static[n.components[c].static.carrier == carrier].index
             )
             if ind_i.empty:
                 continue
-            for parameter in change_dict[c][carrier].keys():
+            for parameter in change_dict[c][carrier]:
                 if parameter not in n.components[c].static.columns:
                     logger.warning(f"Attribute {parameter} needs to be in {c} columns.")
                     continue
@@ -89,10 +84,12 @@ def modify_attribute(n, adjustments, investment_year, modification="factor"):
                     )
 
 
-def maybe_adjust_costs_and_potentials(n, adjustments, investment_year=None):
+def maybe_adjust_costs_and_potentials(
+    n: pypsa.Network, adjustments: dict | bool, investment_year: int | None = None
+) -> None:
     if not adjustments:
         return
-    for modification in adjustments.keys():
+    for modification in adjustments:
         modify_attribute(n, adjustments, investment_year, modification)
 
 
@@ -208,10 +205,9 @@ def apply_co2_budget_constraints(
         if upper_raw is not None or lower_raw is not None:
             baseline_1990 = co2_emissions_year(
                 countries=params.countries,
-                input_eurostat=inputs["eurostat"],
+                co2_totals=inputs["co2_totals"],
                 options=params.sector,
-                emissions_scope=co2_budget["emissions_scope"],
-                input_co2=inputs["co2"],
+                international_bunkers=co2_budget["international_bunkers"],
                 year=1990,
             )
 
@@ -265,7 +261,8 @@ def apply_co2_budget_constraints(
 
 
 def add_gaslimit(n, gaslimit, Nyears=1.0):
-    sel = n.carriers.index.intersection(["OCGT", "CCGT", "CHP"])
+    """Limit the fossil gas supply, i.e. the fuel of gas power plants or the gas generators."""
+    sel = n.carriers.index.intersection(["OCGT", "CCGT", "CHP", "gas"])
     n.carriers.loc[sel, "gas_usage"] = 1.0
 
     n.add(
@@ -277,7 +274,12 @@ def add_gaslimit(n, gaslimit, Nyears=1.0):
     )
 
 
-def add_emission_prices(n, emission_prices={"co2": 0.0}, exclude_co2=False):
+def add_emission_prices(
+    n: pypsa.Network,
+    emission_prices: dict[str, float] | None = None,
+    exclude_co2: bool = False,
+) -> None:
+    emission_prices = dict(emission_prices or {"co2": 0.0})
     if exclude_co2:
         emission_prices.pop("co2")
     ep = (
@@ -291,7 +293,7 @@ def add_emission_prices(n, emission_prices={"co2": 0.0}, exclude_co2=False):
     n.storage_units["marginal_cost"] += su_ep
 
 
-def add_dynamic_emission_prices(n, fn):
+def add_dynamic_emission_prices(n: pypsa.Network, fn: str) -> None:
     co2_price = (
         pd.read_csv(fn, index_col=0, parse_dates=True).squeeze().reindex(n.snapshots)
     )
@@ -312,7 +314,7 @@ def add_dynamic_emission_prices(n, fn):
     n.generators.loc[affected, "marginal_cost"] = 0.0
 
 
-def set_transmission_limit(n, kind, factor, costs, Nyears=1):
+def set_transmission_limit(n: pypsa.Network, kind: str, factor: str | float) -> None:
     links_dc_b = n.links.carrier == "DC" if not n.links.empty else pd.Series()
 
     _lines_s_nom = (
@@ -328,8 +330,6 @@ def set_transmission_limit(n, kind, factor, costs, Nyears=1):
         lines_s_nom @ n.lines[col]
         + n.links.loc[links_dc_b, "p_nom"] @ n.links.loc[links_dc_b, col]
     )
-
-    set_transmission_costs(n, costs)
 
     if factor == "opt" or float(factor) > 1.0:
         n.lines["s_nom_min"] = lines_s_nom
@@ -354,14 +354,14 @@ def set_transmission_limit(n, kind, factor, costs, Nyears=1):
 
 
 def cap_transmission_capacity(
-    n,
-    line_max=None,
-    link_max=None,
-    line_max_extension=None,
-    link_max_extension=None,
-    line_max_pu=None,
-    link_max_pu=None,
-):
+    n: pypsa.Network,
+    line_max: float | None = None,
+    link_max: float | None = None,
+    line_max_extension: float | None = None,
+    link_max_extension: float | None = None,
+    line_max_pu: float | None = None,
+    link_max_pu: float | None = None,
+) -> None:
     """
     Cap transmission capacity for AC lines and DC links.
 
@@ -432,20 +432,19 @@ def apply_temporal_aggregation(
     n: pypsa.Network,
     inputs,
     params,
-) -> None:
+) -> pypsa.Network:
     logger.info("Applying temporal aggregation")
-    n_new = set_temporal_aggregation(
-        n, params.clustering_temporal, inputs.snapshot_weightings
+    n = set_temporal_aggregation(
+        n, params.clustering["temporal"], inputs.snapshot_weightings
     )
-    n.__dict__.update(n_new.__dict__)
     logger.info("Completed temporal aggregation")
+    return n
 
 
 def main(
     n: pypsa.Network,
     inputs,
     params,
-    costs: pd.DataFrame,
     nyears: float,
     current_horizon: int,
 ) -> None:
@@ -488,7 +487,7 @@ def main(
             "transmission_limit must be a string like 'c1.25' or a (kind, factor) pair"
         )
 
-    set_transmission_limit(n, kind, factor, costs, nyears)
+    set_transmission_limit(n, kind, factor)
 
     cap_transmission_capacity(
         n,

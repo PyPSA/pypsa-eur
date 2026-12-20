@@ -173,39 +173,57 @@ if (POPULATION_COUNT_DATASET := dataset_version("population_count"))["source"] i
                 import rioxarray as rio
 
                 file_path = output["tif"]
-                ds = xr.open_dataarray(file_path)
-                ds_reqd = ds.sel(x=slice(15.55, 40.41), y=slice(52.49, 41.72))
+                with xr.open_dataarray(file_path) as ds:
+                    ds_reqd = ds.sel(
+                        x=slice(15.55, 40.41), y=slice(52.49, 41.72)
+                    ).load()
                 ds_reqd.rio.to_raster(file_path)
 
 
 if (GHG_EMISSIONS_DATASET := dataset_version("ghg_emissions"))["source"] in [
-    "archive",
     "primary",
+    "archive",
 ]:
 
     rule retrieve_ghg_emissions:
         """Retrieves national greenhouse gas emissions reported to the UNFCCC and the EEA."""
         input:
-            ghg=storage(GHG_EMISSIONS_DATASET["url"]),
+            csv=storage(GHG_EMISSIONS_DATASET["url"]),
         output:
-            csv=f"{GHG_EMISSIONS_DATASET['folder']}/UNFCCC_v23.csv",
-            zip=(
-                f"{GHG_EMISSIONS_DATASET['folder']}/UNFCCC_v23.csv.zip"
-                if GHG_EMISSIONS_DATASET["source"] == "primary"
-                else []
-            ),
-            directory=(
-                directory(GHG_EMISSIONS_DATASET["folder"])
-                if GHG_EMISSIONS_DATASET["source"] == "primary"
-                else []
-            ),
+            csv=f"{GHG_EMISSIONS_DATASET['folder']}/UNFCCC_{GHG_EMISSIONS_DATASET['version']}.csv",
         retries: 2
         run:
-            if GHG_EMISSIONS_DATASET["source"] == "primary":
-                copy2(input["ghg"], output["zip"])
-                unpack_archive(output["zip"], GHG_EMISSIONS_DATASET["folder"])
-            else:
-                copy2(input["ghg"], output["csv"])
+            copy2(input["csv"], output["csv"])
+
+
+if (GHG_EMISSIONS_ENC_DATASET := dataset_version("ghg_emissions_energy_community"))[
+    "source"
+] in ["primary", "archive"]:
+
+    rule retrieve_ghg_emissions_energy_community:
+        """Retrieves national greenhouse gas emissions of Energy Community Contracting Parties from the EEA."""
+        input:
+            csv=storage(GHG_EMISSIONS_ENC_DATASET["url"]),
+        output:
+            csv=f"{GHG_EMISSIONS_ENC_DATASET['folder']}/UNFCCC_{GHG_EMISSIONS_ENC_DATASET['version']}.csv",
+        retries: 2
+        run:
+            copy2(input["csv"], output["csv"])
+
+
+if (DESNZ_GHG_EMISSIONS_DATASET := dataset_version("desnz_ghg_emissions"))[
+    "source"
+] in ["primary", "archive"]:
+
+    rule retrieve_desnz_ghg_emissions:
+        """Retrieves greenhouse gas emissions of the United Kingdom from DESNZ."""
+        input:
+            xlsx=storage(DESNZ_GHG_EMISSIONS_DATASET["url"]),
+        output:
+            xlsx=f"{DESNZ_GHG_EMISSIONS_DATASET['folder']}/final-greenhouse-gas-emissions-by-source.xlsx",
+        retries: 2
+        run:
+            copy2(input["xlsx"], output["xlsx"])
 
 
 if (GEBCO_DATASET := dataset_version("gebco"))["source"] in ["archive", "primary"]:
@@ -275,7 +293,7 @@ if (EU_NUTS2013_DATASET := dataset_version("eu_nuts2013"))["source"] in [
     "archive",
 ]:
 
-    rule retrieve_eu_nuts_2013:
+    rule retrieve_eu_nuts2013:
         """Retrieves and unpacks the Eurostat NUTS 2013 region shapes."""
         input:
             shapes=storage(EU_NUTS2013_DATASET["url"]),
@@ -296,7 +314,7 @@ if (EU_NUTS2021_DATASET := dataset_version("eu_nuts2021"))["source"] in [
     "archive",
 ]:
 
-    rule retrieve_eu_nuts_2021:
+    rule retrieve_eu_nuts2021:
         """Retrieves and unpacks the Eurostat NUTS 2021 region shapes."""
         input:
             shapes=storage(EU_NUTS2021_DATASET["url"]),
@@ -421,7 +439,7 @@ if (COSTS_DATASET := dataset_version("costs"))["source"] in [
     "archive",
 ]:
 
-    rule retrieve_cost_data:
+    rule retrieve_costs:
         """Retrieves technology cost assumptions for a planning horizon from technology-data."""
         input:
             costs=storage(COSTS_DATASET["url"] + "/costs_{horizon}.csv"),
@@ -451,7 +469,7 @@ if (SCIGRID_GAS_DATASET := dataset_version("scigrid_gas"))["source"] in [
     "archive",
 ]:
 
-    rule retrieve_gas_infrastructure_data:
+    rule retrieve_scigrid_gas:
         """Retrieves and unpacks the SciGRID_gas IGGIELGN gas transmission network."""
         input:
             zip_file=storage(SCIGRID_GAS_DATASET["url"]),
@@ -470,26 +488,26 @@ if (OPSD_DEMAND_DATA := dataset_version("opsd_electricity_demand"))["source"] in
     "build"
 ]:
 
-    rule retrieve_electricity_demand_opsd:
+    rule retrieve_opsd_electricity_demand:
         """Builds the OPSD electricity demand time series from the OPSD data platform."""
         output:
             csv=f"{OPSD_DEMAND_DATA['folder']}/electricity_demand_opsd_raw.csv",
         log:
-            "logs/retrieve_electricity_demand_opsd.log",
+            "logs/retrieve_opsd_electricity_demand.log",
         retries: 2
         resources:
             mem_mb=5000,
         params:
             versions=["2019-06-05", "2020-10-06"],
         script:
-            scripts("retrieve_electricity_demand_opsd.py")
+            scripts("retrieve_opsd_electricity_demand.py")
 
 
 if (OPSD_DEMAND_DATA := dataset_version("opsd_electricity_demand"))["source"] in [
     "archive"
 ]:
 
-    rule retrieve_electricity_demand_opsd:
+    rule retrieve_opsd_electricity_demand:
         """Retrieves the OPSD electricity demand time series from the PyPSA data archive."""
         input:
             csv=storage(OPSD_DEMAND_DATA["url"]),
@@ -544,22 +562,22 @@ if (ENTSOE_DEMAND_DATA := dataset_version("entsoe_electricity_demand"))["source"
         "XK",
     ]
 
-    rule retrieve_electricity_demand_entsoe_country:
+    rule retrieve_entsoe_electricity_demand_country:
         """Downloads electricity demand time series for one country from the ENTSO-E Transparency Platform."""
         output:
             csv=f"{ENTSOE_DEMAND_DATA['folder']}"
             + "/electricity_demand_entsoe_raw_{country}.csv",
         log:
-            "logs/retrieve_electricity_demand_entsoe_{country}.log",
+            "logs/retrieve_entsoe_electricity_demand_{country}.log",
         retries: 2
         resources:
             mem_mb=2000,
         params:
             entsoe_token=os.environ.get("ENTSOE_API_TOKEN", ""),
         script:
-            scripts("retrieve_electricity_demand_entsoe.py")
+            scripts("retrieve_entsoe_electricity_demand.py")
 
-    rule retrieve_electricity_demand_entsoe:
+    rule retrieve_entsoe_electricity_demand:
         """Merges per-country ENTSO-E electricity demand time series into one file."""
         input:
             csvs=expand(
@@ -581,7 +599,7 @@ if (ENTSOE_DEMAND_DATA := dataset_version("entsoe_electricity_demand"))["source"
     "archive"
 ]:
 
-    rule retrieve_electricity_demand_entsoe:
+    rule retrieve_entsoe_electricity_demand:
         """Retrieves the ENTSO-E electricity demand time series from the PyPSA data archive."""
         input:
             csv=storage(ENTSOE_DEMAND_DATA["url"]),
@@ -596,24 +614,24 @@ if (NESO_DEMAND_DATA := dataset_version("neso_electricity_demand"))["source"] in
     "build"
 ]:
 
-    rule retrieve_electricity_demand_neso:
+    rule retrieve_neso_electricity_demand:
         """Downloads Great Britain electricity demand time series from the NESO data portal."""
         output:
             csv=f"{NESO_DEMAND_DATA['folder']}/electricity_demand_neso_raw.csv",
         log:
-            "logs/retrieve_electricity_demand_neso.log",
+            "logs/retrieve_neso_electricity_demand.log",
         retries: 2
         resources:
             mem_mb=5000,
         script:
-            scripts("retrieve_electricity_demand_neso.py")
+            scripts("retrieve_neso_electricity_demand.py")
 
 
 if (NESO_DEMAND_DATA := dataset_version("neso_electricity_demand"))["source"] in [
     "archive"
 ]:
 
-    rule retrieve_electricity_demand_neso:
+    rule retrieve_neso_electricity_demand:
         """Retrieves the NESO electricity demand time series from the PyPSA data archive."""
         input:
             csv=storage(NESO_DEMAND_DATA["url"]),
@@ -649,7 +667,7 @@ if (ENERGY_ATLAS_DATASET := dataset_version("jrc_energy_atlas"))["source"] in [
     "archive",
 ]:
 
-    rule retrieve_electricity_demand_energy_atlas:
+    rule retrieve_jrc_energy_atlas:
         """Downloads the JRC Energy Atlas raster of annual electricity demand."""
         output:
             tif=f"{ENERGY_ATLAS_DATASET['folder']}/electricity_tot_demand_2019.tif",
@@ -808,7 +826,7 @@ if (COPERNICUS_LAND_COVER_DATASET := dataset_version("copernicus_land_cover"))[
 
     # Downloading Copernicus Global Land Cover for land cover and land use:
     # Website: https://land.copernicus.eu/global/products/lc
-    rule download_copernicus_land_cover:
+    rule retrieve_copernicus_land_cover:
         """Retrieves the Copernicus Global Land Cover raster."""
         input:
             tif=storage(COPERNICUS_LAND_COVER_DATASET["url"]),
@@ -954,14 +972,21 @@ if (GEM_GSPT_DATASET := dataset_version("gem_gspt"))["source"] in [
     "archive",
 ]:
 
-    rule retrieve_gem_steel_plant_tracker:
-        """Retrieves the Global Energy Monitor Global Steel Plant Tracker."""
+    rule retrieve_gem_gspt:
+        """Retrieves and unpacks the Global Energy Monitor Global Iron and Steel Tracker."""
         input:
-            xlsx=storage(GEM_GSPT_DATASET["url"]),
+            zip=storage(GEM_GSPT_DATASET["url"]),
         output:
+            zip=f"{GEM_GSPT_DATASET['folder']}/gem-download.zip",
             xlsx=f"{GEM_GSPT_DATASET['folder']}/Global-Steel-Plant-Tracker.xlsx",
+            iron_units=f"{GEM_GSPT_DATASET['folder']}/Global-Iron-and-Steel-Tracker-iron-units.xlsx",
         run:
-            copy2(input["xlsx"], output["xlsx"])
+            copy2(input["zip"], output["zip"])
+            unpack_archive(output["zip"], GEM_GSPT_DATASET["folder"])
+            # file names contain the release, rename for consistency across versions
+            folder = Path(GEM_GSPT_DATASET["folder"])
+            next(folder.glob("Plant-level data*.xlsx")).rename(output["xlsx"])
+            next(folder.glob("Iron unit data*.xlsx")).rename(output["iron_units"])
 
 
 if (GEM_GCCT_DATASET := dataset_version("gem_gcct"))["source"] in [
@@ -969,12 +994,26 @@ if (GEM_GCCT_DATASET := dataset_version("gem_gcct"))["source"] in [
     "archive",
 ]:
 
-    rule retrieve_gem_cement_concrete_tracker:
+    rule retrieve_gem_gcct:
         """Retrieves the Global Energy Monitor Global Cement and Concrete Tracker."""
         input:
             xlsx=storage(GEM_GCCT_DATASET["url"]),
         output:
             xlsx=f"{GEM_GCCT_DATASET['folder']}/Global-Cement-and-Concrete-Tracker.xlsx",
+        run:
+            copy2(input["xlsx"], output["xlsx"])
+
+
+if (GEM_GCT_DATASET := dataset_version("gem_gct"))["source"] in [
+    "archive",
+]:
+
+    rule retrieve_gem_gct:
+        """Retrieves the Global Energy Monitor Global Chemicals Tracker."""
+        input:
+            xlsx=storage(GEM_GCT_DATASET["url"]),
+        output:
+            xlsx=f"{GEM_GCT_DATASET['folder']}/Global-Chemicals-Tracker.xlsx",
         run:
             copy2(input["xlsx"], output["xlsx"])
 
@@ -1076,12 +1115,13 @@ if (WDPA_DATASET := dataset_version("wdpa"))["source"] in [
                 r"WDPA_(\w{3}\d{4})_Public_shp.zip",
                 input["zip_file"],
             ).group(1)
-            for i in range(3):
+            layers = sorted(output_folder.glob(f"WDPA_{bYYYY}_Public_shp_*.zip"))
+            for i, layer in enumerate(layers):
                 # vsizip is special driver for directly working with zipped shapefiles in ogr2ogr
-                layer_path = (
-                    f"/vsizip/{output_folder}/WDPA_{bYYYY}_Public_shp_{i}.zip"
+                layer_path = f"/vsizip/{layer}"
+                print(
+                    f"Adding layer {i+1} of {len(layers)} to combined output file."
                 )
-                print(f"Adding layer {i+1} of 3 to combined output file.")
                 shell("ogr2ogr -f gpkg -update -append {output.gpkg} {layer_path}")
 
 
@@ -1110,10 +1150,15 @@ if (WDPA_MARINE_DATASET := dataset_version("wdpa_marine"))["source"] in [
                 r"WDPA_WDOECM_(\w{3}\d{4})_Public_marine_shp.zip",
                 input["zip_file"],
             ).group(1)
-            for i in range(3):
+            layers = sorted(
+                output_folder.glob(f"WDPA_WDOECM_{bYYYY}_Public_marine_shp_*.zip")
+            )
+            for i, layer in enumerate(layers):
                 # vsizip is special driver for directly working with zipped shapefiles in ogr2ogr
-                layer_path = f"/vsizip/{output_folder}/WDPA_WDOECM_{bYYYY}_Public_marine_shp_{i}.zip"
-                print(f"Adding layer {i+1} of 3 to combined output file.")
+                layer_path = f"/vsizip/{layer}"
+                print(
+                    f"Adding layer {i+1} of {len(layers)} to combined output file."
+                )
                 shell("ogr2ogr -f gpkg -update -append {output.gpkg} {layer_path}")
 
 
@@ -1121,12 +1166,12 @@ if (INSTRAT_CO2_PRICES_DATASET := dataset_version("instrat_co2_prices"))["source
     "primary",
 ]:
 
-    rule retrieve_co2_prices:
+    rule retrieve_instrat_co2_prices:
         """Downloads EU ETS CO2 allowance price time series from the Instrat energy API."""
         output:
             csv=f"{INSTRAT_CO2_PRICES_DATASET['folder']}/prices_eu_ets_all.csv",
         log:
-            "logs/retrieve_co2_prices.log",
+            "logs/retrieve_instrat_co2_prices.log",
         retries: 2
         resources:
             mem_mb=5000,
@@ -1194,7 +1239,7 @@ def get_osm_archive_files(version):
         "links.csv",
         "transformers.csv",
         # Newer versions include the additional map.html file for visualisation
-        *(["map.html"] if float(version) >= 0.6 else []),
+        *([] if str(version) in ["0.1", "0.2", "0.3", "0.4", "0.5"] else ["map.html"]),
     ]
 
 
@@ -1415,58 +1460,87 @@ if (LAU_REGIONS_DATASET := dataset_version("lau_regions"))["source"] in [
         run:
             copy2(input["lau_regions"], output["zip"])
 
+
+if (SEAWATER_TEMPERATURE_DATASET := dataset_version("seawater_temperature"))[
+    "source"
+] in ["archive"]:
+
+    rule retrieve_seawater_temperature:
+        """Retrieves daily seawater temperature for one year from the PyPSA data archive."""
+        input:
+            storage(
+                SEAWATER_TEMPERATURE_DATASET["url"] + "/seawater_temperature_{year}.nc"
+            ),
+        output:
+            seawater_temperature=f"{SEAWATER_TEMPERATURE_DATASET['folder']}/seawater_temperature_{{year}}.nc",
+        log:
+            "logs/retrieve_seawater_temperature_{year}.log",
+        retries: 2
+        run:
+            copy2(input[0], output[0])
+
+elif SEAWATER_TEMPERATURE_DATASET["source"] in ["primary"]:
+
     rule retrieve_seawater_temperature:
         """Downloads daily seawater temperature for one year from the Copernicus Marine Service."""
         output:
-            seawater_temperature="data/seawater_temperature_{year}.nc",
+            seawater_temperature=f"{SEAWATER_TEMPERATURE_DATASET['folder']}/seawater_temperature_{{year}}.nc",
         log:
             "logs/retrieve_seawater_temperature_{year}.log",
         resources:
             mem_mb=10000,
-        params:
-            default_cutout=config_provider("atlite", "default_cutout"),
-            test_data_url=dataset_version("seawater_temperature")["url"],
         script:
             scripts("retrieve_seawater_temperature.py")
 
+
+if (HERA_TEST_CUTOUT_DATASET := dataset_version("hera_test_cutout"))["source"] in [
+    "primary",
+    "archive",
+]:
+
     rule retrieve_hera_data_test_cutout:
-        """Retrieves and unpacks a small HERA test dataset for Belgium from Zenodo."""
+        """Retrieves and unpacks a small HERA test dataset for Belgium."""
         input:
-            hera_data_url=storage(
-                f"https://zenodo.org/records/15828866/files/hera_be_2013-03-01_to_2013-03-08.zip"
-            ),
+            zip=storage(HERA_TEST_CUTOUT_DATASET["url"]),
         output:
-            river_discharge=f"data/hera_be_2013-03-01_to_2013-03-08/river_discharge_be_2013-03-01_to_2013-03-08.nc",
-            ambient_temperature=f"data/hera_be_2013-03-01_to_2013-03-08/ambient_temp_be_2013-03-01_to_2013-03-08.nc",
+            river_discharge=f"{HERA_TEST_CUTOUT_DATASET['folder']}/hera_be_2013-03-01_to_2013-03-08/river_discharge_be_2013-03-01_to_2013-03-08.nc",
+            ambient_temperature=f"{HERA_TEST_CUTOUT_DATASET['folder']}/hera_be_2013-03-01_to_2013-03-08/ambient_temp_be_2013-03-01_to_2013-03-08.nc",
         log:
             "logs/retrieve_hera_data_test_cutout.log",
         retries: 2
         resources:
             mem_mb=10000,
         params:
-            folder="data",
+            folder=HERA_TEST_CUTOUT_DATASET["folder"],
         run:
-            unpack_archive(input[0], params.folder)
+            unpack_archive(input["zip"], params.folder)
+
+
+if (HERA_DATASET := dataset_version("hera"))["source"] in ["primary", "archive"]:
+    # the archive holds the files of the primary source in a single folder
+    HERA_PRIMARY = HERA_DATASET["source"] == "primary"
 
     rule retrieve_hera_data:
-        """Downloads HERA river discharge and air temperature for one year from the JRC."""
+        """Retrieves HERA river discharge and air temperature for one year."""
         input:
             river_discharge=storage(
-                "https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/CEMS-EFAS/HERA/VER1-0/Data/NetCDF/river_discharge/dis.HERA{year}.nc"
+                HERA_DATASET["url"]
+                + ("/river_discharge" if HERA_PRIMARY else "")
+                + "/dis.HERA{year}.nc"
             ),
             ambient_temperature=storage(
-                "https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/CEMS-EFAS/HERA/VER1-0/Data/NetCDF/climate_inputs/ta6/ta6_{year}.nc"
+                HERA_DATASET["url"]
+                + ("/climate_inputs/ta6" if HERA_PRIMARY else "")
+                + "/ta6_{year}.nc"
             ),
         output:
-            river_discharge="data/hera_{year}/river_discharge_{year}.nc",
-            ambient_temperature="data/hera_{year}/ambient_temp_{year}.nc",
+            river_discharge=f"{HERA_DATASET['folder']}/river_discharge_{{year}}.nc",
+            ambient_temperature=f"{HERA_DATASET['folder']}/ambient_temp_{{year}}.nc",
         log:
             "logs/retrieve_hera_data_{year}.log",
         retries: 2
         resources:
             mem_mb=10000,
-        params:
-            snapshot_year="{year}",
         run:
             move(input.river_discharge, output.river_discharge)
             move(input.ambient_temperature, output.ambient_temperature)
@@ -1516,7 +1590,7 @@ if (AQUIFER_DATA_DATASET := dataset_version("aquifer_data"))["source"] in [
     "archive",
 ]:
 
-    rule retrieve_aquifer_data_bgr:
+    rule retrieve_aquifer_data:
         """Retrieves and unpacks the BGR International Hydrogeological Map of Europe aquifer shapes."""
         input:
             zip_file=storage(AQUIFER_DATA_DATASET["url"]),
@@ -1581,3 +1655,48 @@ if (MOBILITY_PROFILES_DATASET := dataset_version("mobility_profiles"))["source"]
         run:
             copy2(input["kfz"], output["kfz"])
             copy2(input["pkw"], output["pkw"])
+
+
+if (
+    FFE_INDUSTRY_LOAD_PROFILES_DATASET := dataset_version("ffe_industry_load_profiles")
+)["source"] in ["primary", "archive"]:
+
+    rule retrieve_ffe_industry_load_profiles:
+        """Downloads normalised industrial electricity load profiles for Germany from FfE."""
+        output:
+            json=f"{FFE_INDUSTRY_LOAD_PROFILES_DATASET['folder']}/ffe_industry_load_profiles.json",
+        log:
+            "logs/retrieve_ffe_industry_load_profiles.log",
+        retries: 2
+        resources:
+            mem_mb=1000,
+        run:
+            response = requests.get(FFE_INDUSTRY_LOAD_PROFILES_DATASET["url"])
+            response.raise_for_status()
+            with open(output["json"], "wb") as f:
+                f.write(response.content)
+
+
+if (CO2_REMOVAL_DATASET := dataset_version("co2_removal_data"))["source"] in [
+    "primary",
+    "archive",
+]:
+
+    rule retrieve_co2_removal_data:
+        """Retrieves and unpacks the input data for carbon dioxide removal technologies from Zenodo."""
+        input:
+            zip=storage(CO2_REMOVAL_DATASET["url"]),
+        output:
+            afforestation_rates=f"{CO2_REMOVAL_DATASET['folder']}/afforestation_rates_nuts2_full.csv",
+            unsustainable_biomass_upstream=f"{CO2_REMOVAL_DATASET['folder']}/unsustainable_biomass_upstream.csv",
+        log:
+            "logs/retrieve_co2_removal_data.log",
+        retries: 2
+        run:
+            with ZipFile(input.zip) as z:
+                for path in output:
+                    member = next(
+                        m for m in z.namelist() if Path(m).name == Path(path).name
+                    )
+                    with z.open(member) as src, open(path, "wb") as dst:
+                        dst.write(src.read())

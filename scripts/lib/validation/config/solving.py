@@ -279,10 +279,10 @@ class _SolverConfig(BaseModel):
 class _CheckObjectiveConfig(BaseModel):
     """Configuration for `solving.check_objective` settings."""
 
-    enable: bool = Field(False, description="Enable objective value checking.")
+    enable: bool = Field(False, description="Enable total system cost checking.")
     expected_value: float | dict[int, float] | None = Field(
         None,
-        description="Expected objective value. A single value for single-solve modes, or a mapping of planning horizon to value for myopic foresight.",
+        description="Expected total system cost, i.e. the sum of capital and operational expenditure from `n.statistics`. A single value for single-solve modes, or a mapping of planning horizon to value for myopic foresight.",
     )
     atol: float = Field(10_000, description="Absolute tolerance.")
     rtol: float = Field(0.001, description="Relative tolerance.")
@@ -293,35 +293,6 @@ class _CheckObjectiveConfig(BaseModel):
         if v == "None" or v is None:
             return None
         return v
-
-
-class _OETCConfig(BaseModel):
-    """Configuration for `solving.oetc` settings (Open Energy Transition Computing cluster support)."""
-
-    name: str = Field(
-        "pypsa-eur",
-        description="Name identifier for the OETC job.",
-    )
-    authentication_server_url: str = Field(
-        "",
-        description="URL of the OETC authentication server for job submission.",
-    )
-    orchestrator_server_url: str = Field(
-        "",
-        description="URL of the OETC orchestrator server for job management.",
-    )
-    cpu_cores: int = Field(
-        8,
-        description="Number of CPU cores to request for the OETC job. (includes RAM amount at the moment with a factor of 8)",
-    )
-    disk_space_gb: int = Field(
-        50,
-        description="Amount of disk space in gigabytes to request for the OETC job.",
-    )
-    delete_worker_on_error: bool = Field(
-        True,
-        description="Whether to delete the worker instance when an error occurs during job execution.",
-    )
 
 
 class SolvingConfig(BaseModel):
@@ -440,6 +411,15 @@ class SolvingConfig(BaseModel):
                 "barhggpu": 1,
                 "barhgreltol": 1e-5,
             },
+            # Mirrors "gurobi-default" method/crossover/gap: barrier without crossover, relaxed gap.
+            "mosek-default": {
+                "MSK_IPAR_NUM_THREADS": 8,
+                "MSK_IPAR_OPTIMIZER": "MSK_OPTIMIZER_INTPNT",
+                "MSK_IPAR_INTPNT_BASIS": "MSK_BI_NEVER",
+                "MSK_DPAR_INTPNT_TOL_REL_GAP": 1e-5,
+                "MSK_DPAR_INTPNT_TOL_PFEAS": 1e-6,
+                "MSK_DPAR_INTPNT_TOL_DFEAS": 1e-6,
+            },
             "cbc-default": {},
             "glpk-default": {},
         },
@@ -462,19 +442,27 @@ class SolvingConfig(BaseModel):
                     )
         return v
 
+    @model_validator(mode="before")
+    @classmethod
+    def check_no_oetc_section(cls, data: Any) -> Any:
+        """Reject the removed `oetc` section instead of silently solving locally."""
+        # A null `oetc:` was the former default and never enabled remote solving.
+        if isinstance(data, dict) and data.get("oetc") is not None:
+            raise ValueError(
+                "The 'solving: oetc:' section is no longer supported, as the OETC "
+                "service has been discontinued. Remove it from your config."
+            )
+        return data
+
     check_objective: _CheckObjectiveConfig = Field(
         default_factory=_CheckObjectiveConfig,
         description="Objective checking configuration.",
-    )
-    oetc: _OETCConfig | None = Field(
-        None,
-        description="Configuration options for Open Energy Transition Computing (OETC) cluster support.",
     )
     mem_mb: int = Field(
         128000,
         description="Estimated maximum memory requirement for solving networks (MB).",
     )
-    memory_logging_frequency: int = Field(
+    mem_logging_frequency: int = Field(
         5, description="Interval in seconds at which memory usage is logged."
     )
     runtime: str = Field("48h", description="Runtime in humanfriendly style.")

@@ -65,7 +65,7 @@ rule build_solar_rooftop_potentials:
 rule build_gas_network:
     """Preprocesses the SciGRID_gas transmission network into cleaned pipeline segments."""
     input:
-        gas_network=rules.retrieve_gas_infrastructure_data.output["gas_network"],
+        gas_network=rules.retrieve_scigrid_gas.output["gas_network"],
     output:
         cleaned_gas_network=resources("gas_network.csv"),
     log:
@@ -82,8 +82,8 @@ rule build_gas_input_locations:
     """Builds fossil gas import locations from entry points, LNG terminals and production sites."""
     input:
         gem="data/gem/Europe-Gas-Tracker-2024-05.xlsx",
-        entry=rules.retrieve_gas_infrastructure_data.output["entry"],
-        storage=rules.retrieve_gas_infrastructure_data.output["storage"],
+        entry=rules.retrieve_scigrid_gas.output["entry"],
+        storage=rules.retrieve_scigrid_gas.output["storage"],
         onshore_regions=resources("onshore_regions.geojson"),
         offshore_regions=resources("offshore_regions.geojson"),
     output:
@@ -115,6 +115,25 @@ rule cluster_gas_network:
         mem_mb=4000,
     script:
         scripts("cluster_gas_network.py")
+
+
+rule build_transmission_topology:
+    """Builds candidate corridors for H2, CO2 and biomass transport from the Delaunay graph of regions."""
+    input:
+        network=resources("networks/clustered.nc"),
+        offshore_shapes=resources("offshore_shapes.geojson"),
+    output:
+        candidates=resources("transmission_candidates.geojson"),
+    log:
+        logs("build_transmission_topology.log"),
+    benchmark:
+        benchmarks("build_transmission_topology")
+    resources:
+        mem_mb=2000,
+    params:
+        transport_corridors=config_provider("sector", "transport_corridors"),
+    script:
+        scripts("build_transmission_topology.py")
 
 
 rule build_daily_heat_demand:
@@ -159,7 +178,9 @@ rule build_hourly_heat_demand:
     params:
         snapshots=config_provider("snapshots"),
         drop_leap_day=config_provider("enable", "drop_leap_day"),
-        sector=config_provider("sector"),
+        dsm_restriction_time=config_provider(
+            "sector", "residential_heat", "dsm", "restriction_time"
+        ),
     script:
         scripts("build_hourly_heat_demand.py")
 
@@ -181,7 +202,7 @@ rule build_temperature_profiles:
         benchmarks("build_temperature_profiles/total")
     threads: 8
     resources:
-        mem_mb=20000,
+        mem_mb=40000,
     params:
         snapshots=config_provider("snapshots"),
         drop_leap_day=config_provider("enable", "drop_leap_day"),
@@ -270,6 +291,10 @@ rule build_dh_areas:
         benchmarks("build_dh_areas")
     resources:
         mem_mb=2000,
+    params:
+        handle_missing_countries=config_provider(
+            "sector", "district_heating", "dh_areas", "handle_missing_countries"
+        ),
     script:
         scripts("build_dh_areas.py")
 
@@ -291,8 +316,6 @@ rule build_geothermal_heat_potential:
     resources:
         mem_mb=2000,
     params:
-        drop_leap_day=config_provider("enable", "drop_leap_day"),
-        countries=config_provider("countries"),
         constant_temperature_celsius=config_provider(
             "sector",
             "district_heating",
@@ -314,7 +337,7 @@ rule build_geothermal_heat_potential:
 rule build_ates_potentials:
     """Computes aquifer thermal energy storage potentials per region from aquifers and heating areas."""
     input:
-        aquifer_shapes_shp=rules.retrieve_aquifer_data_bgr.output["aquifer_shapes"][0],
+        aquifer_shapes_shp=rules.retrieve_aquifer_data.output["aquifer_shapes"][0],
         dh_areas=resources("dh_areas.geojson"),
         onshore_regions=resources("onshore_regions.geojson"),
         central_heating_forward_temperature_profiles=resources(
@@ -332,18 +355,6 @@ rule build_ates_potentials:
     resources:
         mem_mb=2000,
     params:
-        max_top_temperature=config_provider(
-            "sector",
-            "district_heating",
-            "ates",
-            "max_top_temperature",
-        ),
-        min_bottom_temperature=config_provider(
-            "sector",
-            "district_heating",
-            "ates",
-            "min_bottom_temperature",
-        ),
         suitable_aquifer_types=config_provider(
             "sector",
             "district_heating",
@@ -401,10 +412,10 @@ def input_hera_data(w) -> dict[str, str]:
         "hera_ambient_temperature_{year}" to NetCDF file paths.
     """
     if config_provider("atlite", "default_cutout")(w) == "be-03-2013-era5":
-        hera_data_key = "be_2013-03-01_to_2013-03-08"
+        test_data = rules.retrieve_hera_data_test_cutout.output
         return {
-            "hera_river_discharge_2013": f"data/hera_{hera_data_key}/river_discharge_{hera_data_key}.nc",
-            "hera_ambient_temperature_2013": f"data/hera_{hera_data_key}/ambient_temp_{hera_data_key}.nc",
+            "hera_river_discharge_2013": test_data["river_discharge"],
+            "hera_ambient_temperature_2013": test_data["ambient_temperature"],
         }
     else:
         from scripts._helpers import get_snapshots
@@ -418,10 +429,10 @@ def input_hera_data(w) -> dict[str, str]:
         result = {}
         for year in unique_years:
             result[f"hera_river_discharge_{year}"] = (
-                f"data/hera_{year}/river_discharge_{year}.nc"
+                f"{HERA_DATASET['folder']}/river_discharge_{year}.nc"
             )
             result[f"hera_ambient_temperature_{year}"] = (
-                f"data/hera_{year}/ambient_temp_{year}.nc"
+                f"{HERA_DATASET['folder']}/ambient_temp_{year}.nc"
             )
 
         return result
@@ -555,7 +566,7 @@ def input_seawater_temperature(w) -> dict[str, str]:
 
     # Create dictionary with year-specific keys
     return {
-        f"seawater_temperature_{year}": f"data/seawater_temperature_{year}.nc"
+        f"seawater_temperature_{year}": f"{SEAWATER_TEMPERATURE_DATASET['folder']}/seawater_temperature_{year}.nc"
         for year in unique_years
     }
 
@@ -576,7 +587,7 @@ rule build_sea_heat_potential:
         logs("build_sea_water_heat_potential.log"),
     benchmark:
         benchmarks("build_sea_water_heat_potential")
-    threads: config["atlite"].get("nprocesses", 4)
+    threads: atlite_threads
     resources:
         mem_mb=10000,
     params:
@@ -625,7 +636,6 @@ rule build_cop_profiles:
         limited_heat_sources=config_provider(
             "sector", "district_heating", "limited_heat_sources"
         ),
-        snapshots=config_provider("snapshots"),
     script:
         scripts("build_cop_profiles/run.py")
 
@@ -667,7 +677,6 @@ rule build_ptes_operations:
             "ptes",
             "min_bottom_temperature",
         ),
-        snapshots=config_provider("snapshots"),
     script:
         scripts("build_ptes_operations/run.py")
 
@@ -695,7 +704,6 @@ rule build_direct_heat_source_utilisation_profiles:
         limited_heat_sources=config_provider(
             "sector", "district_heating", "limited_heat_sources"
         ),
-        snapshots=config_provider("snapshots"),
     script:
         scripts("build_direct_heat_source_utilisation_profiles.py")
 
@@ -712,9 +720,9 @@ rule build_solar_thermal_profiles:
         logs("build_solar_thermal_profiles_total.log"),
     benchmark:
         benchmarks("build_solar_thermal_profiles/total")
-    threads: 16
+    threads: 8
     resources:
-        mem_mb=20000,
+        mem_mb=40000,
     params:
         snapshots=config_provider("snapshots"),
         drop_leap_day=config_provider("enable", "drop_leap_day"),
@@ -735,7 +743,7 @@ rule build_eurostat_balances:
         benchmarks("build_eurostat_balances")
     threads: 1
     resources:
-        mem_mb=4000,
+        mem_mb=8000,
     script:
         scripts("build_eurostat_balances.py")
 
@@ -758,10 +766,11 @@ rule build_swiss_energy_balances:
 
 
 rule build_co2_totals:
-    """Computes historical CO2 emissions per country and sector from EEA and Eurostat data."""
+    """Computes historical emissions per country, year and sector from national inventories."""
     input:
-        co2=rules.retrieve_ghg_emissions.output["csv"],
-        eurostat=resources("eurostat_energy_balances.csv"),
+        eea=rules.retrieve_ghg_emissions.output["csv"],
+        energy_community=rules.retrieve_ghg_emissions_energy_community.output["csv"],
+        uk=rules.retrieve_desnz_ghg_emissions.output["xlsx"],
     output:
         co2_totals=resources("co2_totals.csv"),
     log:
@@ -770,10 +779,9 @@ rule build_co2_totals:
         benchmarks("build_co2_totals")
     threads: 1
     resources:
-        mem_mb=1000,
+        mem_mb=3000,
     params:
         countries=config_provider("countries"),
-        energy=config_provider("energy"),
         emissions_scope=config_provider("co2_budget", "emissions_scope"),
     script:
         scripts("build_co2_totals.py")
@@ -791,7 +799,7 @@ rule build_transformation_output_coke:
         benchmarks("build_transformation_output_coke")
     threads: 1
     resources:
-        mem_mb=1000,
+        mem_mb=3000,
     script:
         scripts("build_transformation_output_coke.py")
 
@@ -800,6 +808,9 @@ rule build_energy_totals:
     """Builds annual energy demand totals per country and sector from JRC IDEES and Eurostat data."""
     input:
         nuts3_shapes=resources("nuts3_shapes.geojson"),
+        population=lambda w: (
+            rules.retrieve_jrc_ardeco.output["ardeco_pop"] if without_eu27(w) else []
+        ),
         swiss=resources("switzerland_energy_balances.csv"),
         swiss_transport=lambda w: (
             f"{BFS_ROAD_VEHICLE_STOCK_DATASET['folder']}/vehicle_stock.csv"
@@ -824,7 +835,7 @@ rule build_energy_totals:
         mem_mb=10000,
     params:
         countries=config_provider("countries"),
-        energy=config_provider("energy"),
+        disable_progressbar=config_provider("run", "disable_progressbar"),
     script:
         scripts("build_energy_totals.py")
 
@@ -873,7 +884,7 @@ rule build_biomass_potentials:
     input:
         enspreso_biomass=rules.retrieve_enspreso_biomass.output["xlsx"],
         eurostat=resources("eurostat_energy_balances.csv"),
-        nuts2=rules.retrieve_eu_nuts_2013.output["shapes_level_2"],
+        nuts2=rules.retrieve_eu_nuts2013.output["shapes_level_2"],
         onshore_regions=resources("onshore_regions.geojson"),
         nuts3_population=ancient(rules.retrieve_nuts3_population.output["gz"]),
         swiss_cantons=lambda w: (
@@ -887,6 +898,11 @@ rule build_biomass_potentials:
             else []
         ),
         country_shapes=resources("country_shapes.geojson"),
+        unsustainable_biomass_upstream=lambda w: (
+            rules.retrieve_co2_removal_data.output.unsustainable_biomass_upstream
+            if config_provider("sector", "unsustainable_biomass_upstream_emissions")(w)
+            else []
+        ),
     output:
         biomass_potentials_all=resources("biomass_potentials_all_{horizon}.csv"),
         biomass_potentials=resources("biomass_potentials_{horizon}.csv"),
@@ -896,11 +912,92 @@ rule build_biomass_potentials:
         benchmarks("build_biomass_potentials_{horizon}")
     threads: 8
     resources:
-        mem_mb=2000,
+        mem_mb=8000,
     params:
         biomass=config_provider("biomass"),
+        countries=config_provider("countries"),
+        foresight=config_provider("foresight"),
     script:
         scripts("build_biomass_potentials.py")
+
+
+rule determine_carbon_dioxide_removal_availability_matrix:
+    """Computes the share of each cutout grid cell available to a land-based carbon dioxide removal option."""
+    input:
+        corine=ancient(rules.retrieve_corine.output["tif_file"]),
+        natura=lambda w: (
+            f"{NATURA_DATASET['folder']}/natura.tiff"
+            if config_provider("sector", w.technology, "natura")(w)
+            else []
+        ),
+        regions=resources("onshore_regions.geojson"),
+        cutout=lambda w: input_cutout(w),
+    output:
+        nc=resources("carbon_dioxide_removal_availability_matrix_{technology}.nc"),
+        plot=branch(
+            config["atlite"]["plot_availability_matrix"],
+            then=resources(
+                "carbon_dioxide_removal_availability_matrix_{technology}.png"
+            ),
+        ),
+    log:
+        logs("determine_carbon_dioxide_removal_availability_matrix_{technology}.log"),
+    benchmark:
+        benchmarks("determine_carbon_dioxide_removal_availability_matrix_{technology}")
+    wildcard_constraints:
+        technology="rock_weathering|biochar|afforestation",
+    threads: atlite_threads
+    resources:
+        mem_mb=atlite_mem_mb(5000),
+    params:
+        technology=lambda w: config_provider("sector", w.technology)(w),
+        plot_availability_matrix=config_provider("atlite", "plot_availability_matrix"),
+        disable_progressbar=config_provider("run", "disable_progressbar"),
+        show_progress=config_provider("atlite", "show_progress"),
+    script:
+        scripts("determine_availability_matrix.py")
+
+
+rule build_carbon_dioxide_removal_land:
+    """Builds the land area usable for a land-based carbon dioxide removal option per region."""
+    input:
+        availability_matrix=resources(
+            "carbon_dioxide_removal_availability_matrix_{technology}.nc"
+        ),
+        cutout=lambda w: input_cutout(w),
+    output:
+        resources("carbon_dioxide_removal_land_{technology}.csv"),
+    log:
+        logs("build_carbon_dioxide_removal_land_{technology}.log"),
+    benchmark:
+        benchmarks("build_carbon_dioxide_removal_land_{technology}")
+    wildcard_constraints:
+        technology="rock_weathering|biochar|afforestation",
+    resources:
+        mem_mb=8000,
+    params:
+        technology=lambda w: config_provider("sector", w.technology)(w),
+    script:
+        scripts("build_carbon_dioxide_removal_land.py")
+
+
+rule build_afforestation_potentials:
+    """Builds the afforestation potential, sequestration rate and rotation age per region."""
+    input:
+        land=resources("carbon_dioxide_removal_land_afforestation.csv"),
+        rates=rules.retrieve_co2_removal_data.output.afforestation_rates,
+        nuts2=rules.retrieve_eu_nuts2013.output["shapes_level_2"],
+        regions=resources("onshore_regions.geojson"),
+    output:
+        resources("afforestation_potentials.csv"),
+    log:
+        logs("build_afforestation_potentials.log"),
+    benchmark:
+        benchmarks("build_afforestation_potentials")
+    resources:
+        mem_mb=5000,
+    script:
+        scripts("build_afforestation_potentials.py")
 
 
 rule build_biomass_transport_costs:
@@ -1017,10 +1114,61 @@ rule build_industry_sector_ratios:
     resources:
         mem_mb=1000,
     params:
-        industry=config_provider("industry"),
+        industry=config_provider(
+            "industry",
+            subset=[
+                "reference_year",
+                "H2_DRI",
+                "elec_DRI",
+                "MWh_NH3_per_tNH3",
+                "MWh_CH4_per_tNH3_SMR",
+                "MWh_elec_per_tNH3_SMR",
+                "MWh_H2_per_tNH3_electrolysis",
+                "MWh_elec_per_tNH3_electrolysis",
+                "NH3_process_emissions",
+                "petrochemical_process_emissions",
+                "HVC_production_today",
+                "MWh_elec_per_tHVC_mechanical_recycling",
+                "MWh_elec_per_tHVC_chemical_recycling",
+                "chlorine_production_today",
+                "MWh_elec_per_tCl",
+                "MWh_H2_per_tCl",
+                "methanol_production_today",
+                "MWh_elec_per_tMeOH",
+                "MWh_CH4_per_tMeOH",
+                "MWh_MeOH_per_tMeOH",
+            ],
+        ),
         ammonia=config_provider("sector", "ammonia", default=False),
     script:
         scripts("build_industry_sector_ratios.py")
+
+
+rule build_industry_sector_ratios_endogenous:
+    """Builds industry energy demand ratios with process heat split into temperature bands."""
+    input:
+        industrial_energy_demand_per_country_today=resources(
+            "industrial_energy_demand_per_country_today.csv"
+        ),
+        industrial_production_per_country=resources(
+            "industrial_production_per_country.csv"
+        ),
+        temperature_shares="data/industry_heat_temperature_shares.csv",
+    output:
+        industry_sector_ratios_endogenous=resources(
+            "industry_sector_ratios_endogenous.csv"
+        ),
+    log:
+        logs("build_industry_sector_ratios_endogenous.log"),
+    benchmark:
+        benchmarks("build_industry_sector_ratios_endogenous")
+    threads: 1
+    resources:
+        mem_mb=1000,
+    params:
+        exclude_sectors=config_provider("sector", "industry_heat", "exclude_sectors"),
+    script:
+        scripts("build_industry_sector_ratios_endogenous.py")
 
 
 rule build_industry_sector_ratios_intermediate:
@@ -1043,7 +1191,9 @@ rule build_industry_sector_ratios_intermediate:
     resources:
         mem_mb=1000,
     params:
-        industry=config_provider("industry"),
+        sector_ratios_fraction_future=config_provider(
+            "industry", "sector_ratios_fraction_future"
+        ),
     script:
         scripts("build_industry_sector_ratios_intermediate.py")
 
@@ -1059,16 +1209,27 @@ rule build_industrial_production_per_country:
         industrial_production_per_country=resources(
             "industrial_production_per_country.csv"
         ),
+        industrial_production_reference=resources("industrial_production_reference.csv"),
     log:
         logs("build_industrial_production_per_country.log"),
     benchmark:
         benchmarks("build_industrial_production_per_country")
     threads: 8
     resources:
-        mem_mb=2000,
+        mem_mb=16000,
     params:
-        industry=config_provider("industry"),
+        industry=config_provider(
+            "industry",
+            subset=[
+                "reference_year",
+                "HVC_production_today",
+                "basic_chemicals_without_NH3_production_today",
+                "chlorine_production_today",
+                "methanol_production_today",
+            ],
+        ),
         countries=config_provider("countries"),
+        disable_progressbar=config_provider("run", "disable_progressbar"),
     script:
         scripts("build_industrial_production_per_country.py")
 
@@ -1091,7 +1252,17 @@ rule build_industrial_production_per_country_tomorrow:
     resources:
         mem_mb=1000,
     params:
-        industry=config_provider("industry"),
+        industry=config_provider(
+            "industry",
+            subset=[
+                "St_primary_fraction",
+                "DRI_fraction",
+                "Al_primary_fraction",
+                "HVC_primary_fraction",
+                "HVC_mechanical_recycling_fraction",
+                "HVC_chemical_recycling_fraction",
+            ],
+        ),
     script:
         scripts("build_industrial_production_per_country_tomorrow.py")
 
@@ -1102,9 +1273,9 @@ rule build_industrial_distribution_key:
         onshore_regions=resources("onshore_regions.geojson"),
         clustered_pop_layout=resources("pop_layout.csv"),
         hotmaps=rules.retrieve_hotmaps_industrial_sites.output["csv"],
-        gem_gspt=rules.retrieve_gem_steel_plant_tracker.output["xlsx"],
-        gem_gcpt=rules.retrieve_gem_cement_concrete_tracker.output["xlsx"],
-        ammonia="data/ammonia_plants.csv",
+        gem_gspt=rules.retrieve_gem_gspt.output["xlsx"],
+        gem_gcpt=rules.retrieve_gem_gcct.output["xlsx"],
+        gem_gct=rules.retrieve_gem_gct.output["xlsx"],
         refineries_supplement="data/refineries-noneu.csv",
     output:
         industrial_distribution_key=resources("industrial_distribution_key.csv"),
@@ -1148,6 +1319,11 @@ rule build_industrial_energy_demand_per_node:
     """Computes industrial energy demand per carrier and model region from production and ratios."""
     input:
         industry_sector_ratios=resources("industry_sector_ratios_{horizon}.csv"),
+        industry_sector_ratios_endogenous=lambda w: (
+            resources("industry_sector_ratios_endogenous.csv")
+            if config_provider("sector", "industry_heat", "enable")(w)
+            else []
+        ),
         industrial_production_per_node=resources("industrial_production_{horizon}.csv"),
         industrial_energy_demand_per_node_today=resources(
             "industrial_energy_demand_today.csv"
@@ -1163,8 +1339,40 @@ rule build_industrial_energy_demand_per_node:
     threads: 1
     resources:
         mem_mb=1000,
+    params:
+        endogenous_sectors=config_provider("sector", "endogenous_sectors"),
     script:
         scripts("build_industrial_energy_demand_per_node.py")
+
+
+rule build_industrial_electricity_profiles:
+    """Builds hourly industrial electricity demand profiles per region from FfE load profiles."""
+    input:
+        industry_sector_ratios=resources("industry_sector_ratios_{horizon}.csv"),
+        industry_sector_ratios_endogenous=lambda w: (
+            resources("industry_sector_ratios_endogenous.csv")
+            if config_provider("sector", "industry_heat", "enable")(w)
+            else []
+        ),
+        industrial_production_per_node=resources("industrial_production_{horizon}.csv"),
+        ffe_profiles=rules.retrieve_ffe_industry_load_profiles.output["json"],
+    output:
+        industrial_electricity_profiles=resources(
+            "industrial_electricity_profiles_{horizon}.csv"
+        ),
+    log:
+        logs("build_industrial_electricity_profiles_{horizon}.log"),
+    benchmark:
+        (benchmarks("build_industrial_electricity_profiles_{horizon}"))
+    threads: 1
+    resources:
+        mem_mb=1000,
+    params:
+        snapshots=config_provider("snapshots"),
+        drop_leap_day=config_provider("enable", "drop_leap_day"),
+        endogenous_sectors=config_provider("sector", "endogenous_sectors"),
+    script:
+        scripts("build_industrial_electricity_profiles.py")
 
 
 rule build_industrial_energy_demand_per_country_today:
@@ -1175,6 +1383,7 @@ rule build_industrial_energy_demand_per_country_today:
         industrial_production_per_country=resources(
             "industrial_production_per_country.csv"
         ),
+        industrial_production_reference=resources("industrial_production_reference.csv"),
     output:
         industrial_energy_demand_per_country_today=resources(
             "industrial_energy_demand_per_country_today.csv"
@@ -1185,11 +1394,26 @@ rule build_industrial_energy_demand_per_country_today:
         benchmarks("build_industrial_energy_demand_per_country_today")
     threads: 8
     resources:
-        mem_mb=2000,
+        mem_mb=4000,
     params:
         countries=config_provider("countries"),
-        industry=config_provider("industry"),
+        industry=config_provider(
+            "industry",
+            subset=[
+                "reference_year",
+                "MWh_NH3_per_tNH3",
+                "MWh_H2_per_tNH3_electrolysis",
+                "MWh_elec_per_tNH3_electrolysis",
+                "MWh_CH4_per_tNH3_SMR",
+                "MWh_elec_per_tNH3_SMR",
+                "MWh_elec_per_tCl",
+                "MWh_H2_per_tCl",
+                "MWh_elec_per_tMeOH",
+                "MWh_CH4_per_tMeOH",
+            ],
+        ),
         ammonia=config_provider("sector", "ammonia", default=False),
+        disable_progressbar=config_provider("run", "disable_progressbar"),
     script:
         scripts("build_industrial_energy_demand_per_country_today.py")
 
@@ -1262,6 +1486,7 @@ rule build_population_weighted_energy_totals:
     params:
         snapshots=config_provider("snapshots"),
         drop_leap_day=config_provider("enable", "drop_leap_day"),
+        energy_totals_year=config_provider("energy", "energy_totals_year"),
     script:
         scripts("build_population_weighted_energy_totals.py")
 
@@ -1371,7 +1596,21 @@ rule build_transport_demand:
     params:
         snapshots=config_provider("snapshots"),
         drop_leap_day=config_provider("enable", "drop_leap_day"),
-        sector=config_provider("sector"),
+        sector=config_provider(
+            "sector",
+            subset=[
+                "transport_heating_deadband_lower",
+                "transport_heating_deadband_upper",
+                "ICE_lower_degree_factor",
+                "ICE_upper_degree_factor",
+                "bev_avail_max",
+                "bev_avail_mean",
+                "bev_dsm_restriction_time",
+                "bev_dsm_restriction_value",
+                "transport_segmentation_enable",
+                "transport_segmentation",
+            ],
+        ),
         energy_totals_year=config_provider("energy", "energy_totals_year"),
     script:
         scripts("build_transport_demand.py")
@@ -1392,7 +1631,12 @@ rule build_district_heat_share:
     resources:
         mem_mb=1000,
     params:
-        sector=config_provider("sector"),
+        district_heating_potential=config_provider(
+            "sector", "district_heating", "potential"
+        ),
+        district_heating_progress=config_provider(
+            "sector", "district_heating", "progress"
+        ),
         energy_totals_year=config_provider("energy", "energy_totals_year"),
     script:
         scripts("build_district_heat_share.py")
@@ -1417,9 +1661,7 @@ rule build_existing_heating_distribution:
     resources:
         mem_mb=2000,
     params:
-        baseyear=config_provider("planning_horizons", default=0),
-        sector=config_provider("sector"),
-        existing_capacities=config_provider("existing_capacities"),
+        heat_pump_sources=config_provider("sector", "heat_pump_sources"),
     script:
         scripts("build_existing_heating_distribution.py")
 
@@ -1482,11 +1724,7 @@ rule build_egs_potentials:
     input:
         egs_cost="data/egs_costs.json",
         regions=resources("onshore_regions.geojson"),
-        air_temperature=(
-            resources("temp_air_total.nc")
-            if config_provider("sector", "enhanced_geothermal", "var_cf")
-            else []
-        ),
+        air_temperature=resources("temp_air_total.nc"),
     output:
         egs_potentials=resources("egs_potentials.csv"),
         egs_overlap=resources("egs_overlap.csv"),
@@ -1519,3 +1757,26 @@ def input_heat_source_power(w):
             w
         ).keys()
     }
+
+
+rule build_industry_plants:
+    """Builds existing cement, steel, ammonia and methanol plant capacities per model region."""
+    input:
+        regions_onshore=resources("onshore_regions.geojson"),
+        gem_gct=rules.retrieve_gem_gct.output["xlsx"],
+        gem_gspt=rules.retrieve_gem_gspt.output["xlsx"],
+        gem_iron_units=rules.retrieve_gem_gspt.output["iron_units"],
+        gem_gcct=rules.retrieve_gem_gcct.output["xlsx"],
+    output:
+        industry_plants=resources("industry_plants.csv"),
+    log:
+        logs("build_industry_plants.log"),
+    benchmark:
+        benchmarks("build_industry_plants")
+    threads: 1
+    resources:
+        mem_mb=2000,
+    params:
+        countries=config_provider("countries"),
+    script:
+        scripts("build_industry_plants.py")

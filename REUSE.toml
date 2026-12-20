@@ -33,7 +33,6 @@ SPDX-License-Identifier = "CC0-1.0"
 [[annotations]]
 path = [
     "data/agg_p_nom_minmax.csv",
-    "data/ammonia_plants.csv",
     "data/ch_industrial_production_per_subsector.csv",
     "data/district_heat_share.csv",
     "data/entsoegridkit/*",
@@ -139,4 +138,11 @@ path = [
     "data/mobility_profiles_interim/lkw.csv",
 ]
 SPDX-FileCopyrightText = "Federal Highway Research Institute (BASt)"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+[[annotations]]
+path = [
+    "data/industry_heat_temperature_shares.csv",
+]
+SPDX-FileCopyrightText = "Fleiter et al., Contributors to PyPSA-Eur <https://github.com/pypsa/pypsa-eur>"
 SPDX-License-Identifier = "CC-BY-4.0"

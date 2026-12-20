@@ -15,7 +15,7 @@ if config["foresight"] != "perfect":
             benchmarks("plot_base_network")
         threads: 1
         resources:
-            mem_mb=4000,
+            mem_mb=8000,
         params:
             plotting=config_provider("plotting"),
         script:
@@ -132,6 +132,8 @@ if config["foresight"] != "perfect":
         resources:
             mem_mb=8000,
         params:
+            nice_names=config_provider("plotting", "nice_names"),
+            tech_colors=config_provider("plotting", "tech_colors"),
             settings=lambda w: config_provider(
                 "plotting", "balance_map_interactive", w.carrier
             ),
@@ -164,6 +166,8 @@ if config["foresight"] != "perfect":
         threads: 1
         resources:
             mem_mb=150000,
+        params:
+            heat_source_map=config_provider("plotting", "heat_source_map"),
         script:
             scripts("plot_heat_source_map.py")
 
@@ -172,11 +176,14 @@ rule make_summary:
     """Computes summary tables of costs, capacities, energy balances, prices and metrics."""
     input:
         networks=lambda w: (
-            [RESULTS + f"networks/solved_{config['planning_horizons'][-1]}.nc"]
-            if config["foresight"] == "perfect"
+            [
+                RESULTS
+                + f"networks/solved_{config_provider('planning_horizons')(w)[-1]}.nc"
+            ]
+            if config_provider("foresight")(w) == "perfect"
             else [
                 RESULTS + f"networks/solved_{h}.nc"
-                for h in config["planning_horizons"]
+                for h in config_provider("planning_horizons")(w)
             ]
         ),
     output:
@@ -215,10 +222,9 @@ rule plot_summary:
         costs=RESULTS + "csvs/costs.csv",
         energy=RESULTS + "csvs/energy.csv",
         balances=RESULTS + "csvs/energy_balance.csv",
-        eurostat=resources("eurostat_energy_balances.csv"),
-        co2=branch(
+        co2_totals=branch(
             lambda w: config_provider("foresight")(w) == "perfect",
-            rules.retrieve_ghg_emissions.output["csv"],
+            resources("co2_totals.csv"),
         ),
     output:
         costs=RESULTS + "graphs/costs.pdf",
@@ -232,7 +238,7 @@ rule plot_summary:
     params:
         countries=config_provider("countries"),
         planning_horizons=config_provider("planning_horizons"),
-        emissions_scope=config_provider("co2_budget", "emissions_scope"),
+        international_bunkers=config_provider("co2_budget", "international_bunkers"),
         plotting=config_provider("plotting"),
         foresight=config_provider("foresight"),
         sector=config_provider("sector"),
@@ -308,9 +314,6 @@ rule plot_base_statistics:
             for plot in STATISTICS_BARPLOTS
         },
         barplots_touch=RESULTS + "figures/.statistics_plots_{horizon}",
-    params:
-        plotting=config_provider("plotting"),
-        barplots=STATISTICS_BARPLOTS,
     script:
         scripts("plot_statistics.py")
 

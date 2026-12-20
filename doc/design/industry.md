@@ -28,8 +28,7 @@ The method has three steps.
    change is assumed, for example a switch from primary to secondary steel.
 3. **Location.** Country totals are distributed to regions using a database
    of georeferenced industrial sites [@manzGeoreferencedIndustrial2018],
-   supplemented by plant trackers for steel and cement and a list of ammonia
-   plants, so that a cement region gets cement demand and a steel region gets
+   supplemented by plant trackers for steel, cement and chemicals, so that a cement region gets cement demand and a steel region gets
    steel demand. Where a subsector has no sites in a country, population is
    used instead.
 
@@ -55,7 +54,8 @@ differ [@bazzanellaLowCarbon2017; @leviMappingGlobal2018]. Ammonia demand is
 met from an explicit ammonia carrier, see [Ammonia](ammonia.md). Methanol and
 chlorine follow fixed production statistics. High-value chemicals need a
 hydrocarbon feedstock, naphtha, whose origin, fossil, synthetic or biogenic,
-is optimised. Recycling and reuse of plastics reduce the primary feedstock
+is optimised. Optionally, olefins and aromatics from methanol can replace
+naphtha. Recycling and reuse of plastics reduce the primary feedstock
 and the associated process emissions [@circular_economy; @meysAchievingNetzero2021; @kullmannValueRecycling2022]; their shares are
 exogenous. The carbon in plastics that are neither recycled nor reused is
 either released, permanently landfilled, or burned in waste-to-energy plants
@@ -85,11 +85,42 @@ assumed [@lechtenbohmerDecarbonisingEnergy2016]. Low- and medium-temperature
 process heat is supplied by solid biomass; high-temperature heat by methane
 or electricity where electric processes exist
 [@rehfeldtBottomupEstimation2018; @naeglerQuantificationEuropean2015].
-Hydrogen for high-temperature heat is not represented. Which of the demanded
-carriers is produced how, from fossil, biogenic or synthetic sources, is
-decided on the carrier pages: [Hydrogen](hydrogen.md),
+Hydrogen for high-temperature heat is not represented by default. Which of
+the demanded carriers is produced how, from fossil, biogenic or synthetic
+sources, is decided on the carrier pages: [Hydrogen](hydrogen.md),
 [Methane](methane.md), [Oil](oil.md), [Methanol](methanol.md) and
 [Biomass](biomass.md).
+
+Optionally, the supply of process heat above 100 °C is optimised instead of
+prescribed. The fuels that today's plants burn are then replaced by a heat
+demand in three temperature bands, 100 to 200 °C, 200 to 500 °C and above
+500 °C, with shares per subsector [@fleiterHydrogenInfrastructure2025].
+Steam up to 200 °C comes from gas, biomass or electric boilers or from heat
+pumps that use excess heat. Higher temperatures come from direct firing of
+gas, biomass or hydrogen. Gas and biomass can be combined with carbon
+capture. Feedstocks, process emissions, steel and pulp production keep their
+exogenous treatment. This option keeps today's energy intensities and counts
+heat demand as today's fuel input.
+
+!!! warning "No existing heat supply plants"
+    Existing plants are not represented. The first planning horizon of a
+    myopic pathway can therefore replace all of today's heat supply at once.
+
+Optionally, the production of primary steel and cement is optimised instead
+of prescribed. The energy demand of these subsectors is then replaced by a
+demand for the material in tonnes. Cement keeps the specific fuel and
+electricity demand and the process emissions of the exogenous demand. Steel comes from blast furnaces with basic
+oxygen furnaces, or from electric arc furnaces fed with iron that is directly
+reduced with natural gas or hydrogen. Cement comes from kilns that burn
+clinker with heat from gas, solid biomass or waste. Waste is the plastic
+waste that is neither recycled nor landfilled. The
+CO~2~ of blast furnaces, gas-based direct reduction and cement kilns can be
+captured; the heat demand of the capture units is not modelled. Steel and
+cement are not transported between regions, so that production stays at
+today's sites. Optionally, the reduction of iron ore can relocate within
+Europe, with the reduced iron moved to the steel sites at no cost. In myopic and perfect foresight
+optimisation, existing steel, cement, ammonia and methanol plants can be
+added from the plant trackers of Global Energy Monitor.
 
 Process emissions are tracked separately from energy-related emissions. They
 can be captured at a given capture rate, which turns them into a captured
@@ -110,5 +141,6 @@ per planning year, by electricity.
 - Rules: [build_industry_sector_ratios][],
   [build_industrial_production_per_country][],
   [build_industrial_production_per_country_tomorrow][],
-  [build_industrial_distribution_key][], [build_industrial_energy_demand_per_node][]
+  [build_industrial_distribution_key][], [build_industrial_energy_demand_per_node][],
+  [build_industry_sector_ratios_endogenous][]
 - Configuration: [industry](../configuration.md#industry_cf)

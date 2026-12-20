@@ -8,7 +8,7 @@ Sector configuration.
 See docs in https://pypsa-eur.readthedocs.io/en/latest/configuration/#sector_cf
 """
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -238,6 +238,10 @@ class _MethanolConfig(BaseModel):
     biomass_to_methanol_cc: bool = Field(
         False, description="Add biomass to methanol with carbon capture."
     )
+    meoh_to_oa: bool = Field(
+        False,
+        description="Add methanol-to-olefins/aromatics as a way to meet naphtha demand in industry sector for high value chemicals.",
+    )
 
 
 class _TransmissionEfficiencyConfig(BaseModel):
@@ -378,6 +382,38 @@ class _SolidBiomassImportConfig(BaseModel):
     )
     upstream_emissions_factor: float = Field(
         0.1, description="Upstream emissions of solid biomass imports."
+    )
+
+
+class _CorridorConfig(BaseModel):
+    """Configuration for the candidate corridors of one carrier."""
+
+    min_degree: int = Field(
+        1,
+        ge=0,
+        description="Minimum number of candidate corridors per region. The candidates start from the Gabriel graph and add the shortest Delaunay edges until each region reaches this degree. Set to 0 to use the full Delaunay graph.",
+    )
+    max_offshore_distance: float = Field(
+        float("inf"),
+        gt=0,
+        description="Maximum offshore length of a candidate corridor (km). Defaults to unlimited (`.inf`).",
+    )
+
+
+class _TransportCorridorsConfig(BaseModel):
+    """Configuration for `sector.transport_corridors` settings."""
+
+    H2: _CorridorConfig = Field(
+        default_factory=_CorridorConfig,
+        description="Candidate corridors for new hydrogen pipelines.",
+    )
+    CO2: _CorridorConfig = Field(
+        default_factory=_CorridorConfig,
+        description="Candidate corridors for new carbon dioxide pipelines.",
+    )
+    biomass: _CorridorConfig = Field(
+        default_factory=_CorridorConfig,
+        description="Candidate corridors for solid biomass and municipal solid waste transport.",
     )
 
 
@@ -591,6 +627,138 @@ class _TransportSegmentationConfig(BaseModel):
         return self
 
 
+class _LandEligibilityConfig(BaseModel):
+    """Land eligibility settings shared by the land-based carbon dioxide removal options."""
+
+    enable: bool = Field(False, description="Add this carbon dioxide removal option.")
+    corine: list[int] = Field(
+        description="CORINE Land Cover codes of the eligible land.",
+    )
+    natura: bool = Field(False, description="Exclude Natura 2000 protection areas.")
+    excluder_resolution: float = Field(
+        250, description="Resolution in meters of the land eligibility analysis."
+    )
+    max_land_usage: float = Field(
+        1.0, ge=0, le=1, description="Maximum share of the eligible land that is used."
+    )
+
+
+class _RockWeatheringConfig(_LandEligibilityConfig):
+    """Configuration for `sector.rock_weathering` settings."""
+
+    corine: list[int] = Field(
+        default_factory=lambda: [12, 13, 14],
+        description="CORINE Land Cover codes of the eligible land (non-irrigated arable land, permanently irrigated land, rice fields).",
+    )
+    max_land_usage: float = Field(
+        0.2, ge=0, le=1, description="Maximum share of the eligible land that is used."
+    )
+    min_mean_temp: float = Field(
+        10,
+        description="Annual mean air temperature in degrees Celsius below which land is excluded, because weathering slows down in cold climates.",
+    )
+    co2_removal_per_sqkm: float = Field(
+        309,
+        description="CO2 removed per square kilometre of land and year (t/km2/a).",
+    )
+
+
+class _BiocharConfig(_LandEligibilityConfig):
+    """Configuration for `sector.biochar` settings."""
+
+    corine: list[int] = Field(
+        default_factory=lambda: [12, 13, 14],
+        description="CORINE Land Cover codes of the eligible land (non-irrigated arable land, permanently irrigated land, rice fields).",
+    )
+    max_land_usage: float = Field(
+        0.2, ge=0, le=1, description="Maximum share of the eligible land that is used."
+    )
+    application_per_sqkm: float = Field(
+        1500,
+        description="Biochar that a square kilometre of land can take up in total (t/km2).",
+    )
+    application_years: float = Field(
+        25,
+        description="Years over which the total biochar application is spread.",
+    )
+    use_waste_heat: float = Field(
+        0.25,
+        ge=0,
+        le=1,
+        description="Share of the pyrolysis heat output that is fed into district heating networks.",
+    )
+
+
+class _AfforestationConfig(_LandEligibilityConfig):
+    """Configuration for `sector.afforestation` settings."""
+
+    corine: list[int] = Field(
+        default_factory=lambda: [29],
+        description="CORINE Land Cover codes of the eligible land (transitional woodland-shrub).",
+    )
+    credited_share: float = Field(
+        0.8,
+        ge=0,
+        le=1,
+        description="Share of the gross sequestration credited as net removal under the EU Carbon Removals and Carbon Farming regulation (EU 2024/3012), after the uncertainty deduction and the buffer-pool contribution.",
+    )
+
+
+class _IndustryHeatConfig(BaseModel):
+    """Configuration for `sector.industry_heat` settings."""
+
+    enable: bool = Field(
+        False,
+        description="Optimise the supply of industry process heat above 100 °C per temperature band instead of using exogenous fuel shares. Does not cover the steel sector. Uses today's specific energy consumption and no existing plants, so that the first horizon of a myopic pathway can replace all of today's heat supply.",
+    )
+    min_part_load: float = Field(
+        0.8,
+        ge=0,
+        le=1,
+        description="Minimum part load of newly built industry process heat supply.",
+    )
+    exclude_sectors: list[str] = Field(
+        default_factory=lambda: ["Pulp production"],
+        description="Industry sectors in `data/industry_heat_temperature_shares.csv` that keep exogenous fuel shares. Pulp production is excluded by default because it burns its own by-products.",
+    )
+    technologies: dict[
+        Literal["heat100-200", "heat200-500", "heat500+"],
+        list[
+            Literal["solid biomass", "gas", "hydrogen", "heat pump", "electric boiler"]
+        ],
+    ] = Field(
+        default_factory=lambda: {
+            "heat100-200": ["solid biomass", "gas", "heat pump", "electric boiler"],
+            "heat200-500": ["solid biomass", "gas", "hydrogen"],
+            "heat500+": ["gas", "hydrogen"],
+        },
+        description="Supply technologies per temperature band in °C. Solid biomass and gas are also added with carbon capture if `industry: solid_biomass_for_industry_cc` and `industry: gas_for_industry_cc` are enabled. Heat pumps and electric boilers only supply `heat100-200`. Heat pumps have a constant coefficient of performance that assumes excess heat as source.",
+    )
+
+
+class _PerennialsConfig(BaseModel):
+    """Configuration for `sector.perennials` settings."""
+
+    enable: bool = Field(False, description="Add this carbon dioxide removal option.")
+    hectares_per_mwh: float = Field(
+        0.06,
+        ge=0,
+        description="Cropland freed per unit of unsustainable bioliquids phased out (ha/MWh/a).",
+    )
+    co2_removal_per_hectare: float = Field(
+        2,
+        description="CO2 removal credited for the soil carbon gain under perennial grass (t/ha/a).",
+    )
+    yield_per_hectare: float = Field(
+        7.5,
+        description="Dry matter yield of the perennial grass that is refined to biogas (t/ha/a).",
+    )
+    harvest_months: list[int] = Field(
+        default_factory=lambda: [4, 5, 6, 7, 8, 9, 10],
+        description="Months in which the grass is harvested and refined.",
+    )
+
+
 class SectorConfig(BaseModel):
     """Configuration for `sector` settings."""
 
@@ -771,9 +939,9 @@ class SectorConfig(BaseModel):
         description="The efficiency of oil-powered machinery in the conversion of oil to meet agricultural needs.",
     )
 
-    shipping_hydrogen_liquefaction: bool = Field(
-        False,
-        description="Whether to include liquefaction costs for hydrogen demand in shipping.",
+    shipping_endogenous: list[Literal["hydrogen", "methanol", "oil", "lng"]] = Field(
+        default_factory=list,
+        description="Fuels with an optimised instead of an exogenous share. They compete for the shipping demand that the `shipping_*_share` settings of the other fuels leave uncovered, and each supplies a constant output over the year. Ship costs do not differ by fuel, so the cheapest fuel tends to supply all of this demand.",
     )
     shipping_hydrogen_share: dict[int, float] = Field(
         default_factory=lambda: {
@@ -811,13 +979,37 @@ class SectorConfig(BaseModel):
         },
         description="The share of ships powered by oil in a given year.",
     )
+    shipping_lng_share: dict[int, float] = Field(
+        default_factory=lambda: {
+            2020: 0,
+            2025: 0,
+            2030: 0,
+            2035: 0,
+            2040: 0,
+            2045: 0,
+            2050: 0,
+        },
+        description="The share of ships powered by LNG in a given year. The costs and electricity demand of gas liquefaction are included.",
+    )
     shipping_methanol_efficiency: float = Field(
-        0.46,
-        description="The efficiency of methanol-powered ships in the conversion of methanol to meet shipping needs (propulsion). The efficiency increase from oil can be 10-15% higher according to the `IEA <https://web.archive.org/web/20220119063102/https://iea-amf.org/app/webroot/files/file/Annex%20Reports/AMF_Annex_56.pdf>`_.",
+        0.40,
+        description="The efficiency of methanol-powered ships in the conversion of methanol to meet shipping needs (propulsion). Equal to oil-powered ships, as methanol engines and diesel engines consume similar amounts of fuel energy according to the `Fourth IMO GHG Study 2020 <https://www.imo.org/en/ourwork/environment/pages/fourth-imo-greenhouse-gas-study-2020.aspx>`_ (Table 19).",
     )
     shipping_oil_efficiency: float = Field(
         0.40,
         description="The efficiency of oil-powered ships in the conversion of oil to meet shipping needs (propulsion). Base value derived from 2011.",
+    )
+    shipping_lng_efficiency: float = Field(
+        0.40,
+        description="The efficiency of LNG-powered ships in the conversion of LNG to meet shipping needs (propulsion), including the fuel lost as methane slip. Equal to oil-powered ships for the same reason as `shipping_methanol_efficiency`.",
+    )
+    shipping_lng_methane_slip: float = Field(
+        0.031,
+        description="Share of LNG that leaves the ship engine unburnt as methane. It counts as CO2 equivalent towards the CO2 limit. Default for LNG Otto dual-fuel medium-speed engines from FuelEU Maritime (Regulation (EU) 2023/1805, Annex II).",
+    )
+    shipping_methane_gwp100: float = Field(
+        25.0,
+        description="100-year global warming potential of methane to convert the methane slip of LNG-powered ships to CO2 equivalent.",
     )
 
     aviation_demand_factor: float = Field(
@@ -905,7 +1097,27 @@ class SectorConfig(BaseModel):
     coal_cc: bool = Field(
         False, description="Add option for coal CHPs with carbon capture."
     )
+    ccgt_cc: bool = Field(
+        False,
+        description="Add option for gas CCGTs with post-combustion carbon capture.",
+    )
     dac: bool = Field(True, description="Add option for Direct Air Capture (DAC).")
+    rock_weathering: _RockWeatheringConfig = Field(
+        default_factory=_RockWeatheringConfig,
+        description="Enhanced rock weathering on cropland as carbon dioxide removal option.",
+    )
+    biochar: _BiocharConfig = Field(
+        default_factory=_BiocharConfig,
+        description="Biochar from the pyrolysis of solid biomass as carbon dioxide removal option.",
+    )
+    afforestation: _AfforestationConfig = Field(
+        default_factory=_AfforestationConfig,
+        description="Afforestation as carbon dioxide removal option.",
+    )
+    perennials: _PerennialsConfig = Field(
+        default_factory=_PerennialsConfig,
+        description="Perennial grass on cropland freed by the phase-out of unsustainable bioliquids as carbon dioxide removal option.",
+    )
     co2_vent: bool = Field(
         False,
         description="Add option for vent out CO2 from storages to the atmosphere.",
@@ -982,9 +1194,6 @@ class SectorConfig(BaseModel):
     )
     co2_sequestration_cost: float = Field(
         30, description="The cost of sequestering a ton of CO2 (currency/tCO2)."
-    )
-    co2_sequestration_lifetime: int = Field(
-        50, description="The lifetime of a CO2 sequestration site (years)."
     )
     co2_spatial: bool = Field(
         True,
@@ -1078,6 +1287,17 @@ class SectorConfig(BaseModel):
         True,
         description="Add a simplified representation of the exchange capacity between transmission and distribution grid level through a link.",
     )
+    solar_rooftop_dc_ac_ratio: float = Field(
+        1.075,
+        description="Ratio of module (DC) capacity to inverter (AC) capacity of rooftop solar PV. The availability time series of utility-scale solar PV is rescaled from its own ratio to this one. The investment cost is scaled from the ratio of 1.075 assumed in the cost data, see `solar_rooftop_ac_cost_share`.",
+        ge=1,
+    )
+    solar_rooftop_ac_cost_share: float = Field(
+        0.23,
+        description="Share of the rooftop solar PV investment that scales with inverter (AC) capacity, e.g. inverter and grid connection, at the DC/AC ratio assumed in the cost data. The rest scales with module (DC) capacity. Used to adjust the investment to `solar_rooftop_dc_ac_ratio`.",
+        ge=0,
+        le=1,
+    )
     electricity_grid_connection: bool = Field(
         True,
         description="Add the cost of electricity grid connection for onshore wind and solar.",
@@ -1089,6 +1309,10 @@ class SectorConfig(BaseModel):
     )
 
     H2_network: bool = Field(True, description="Add option for new hydrogen pipelines.")
+    transport_corridors: _TransportCorridorsConfig = Field(
+        default_factory=_TransportCorridorsConfig,
+        description="Candidate corridors for new hydrogen and carbon dioxide pipelines and for biomass transport, derived from the Delaunay triangulation of the regions.",
+    )
     gas_network: bool = Field(
         True,
         description="Add existing natural gas infrastructure, incl. LNG terminals, production and entry-points. The existing gas network is added with a lossless transport model. A length-weighted `k-edge augmentation algorithm <https://networkx.org/documentation/stable/reference/algorithms/generated/networkx.algorithms.connectivity.edge_augmentation.k_edge_augmentation.html#networkx.algorithms.connectivity.edge_augmentation.k_edge_augmentation>`_ can be run to add new candidate gas pipelines such that all regions of the model can be connected to the gas network. When activated, all the gas demands are regionally disaggregated as well.",
@@ -1119,6 +1343,10 @@ class SectorConfig(BaseModel):
     biomass_transport: bool = Field(
         False, description="Add option for transporting solid biomass between nodes."
     )
+    unsustainable_biomass_upstream_emissions: bool = Field(
+        False,
+        description="Add the cultivation emissions of the unsustainable bioliquids to their use: field N2O and soil acidification, and the production of imported nitrogen fertiliser. The factors are in CO2 equivalents, although the emission limit otherwise counts CO2 only.",
+    )
     biogas_upgrading: bool = Field(True, description="Biogas upgrading.")
     biogas_upgrading_cc: bool = Field(
         False, description="Add option to capture CO2 from biomass upgrading."
@@ -1127,6 +1355,11 @@ class SectorConfig(BaseModel):
     conventional_generation: dict[str, str] | list = Field(
         default_factory=lambda: {"OCGT": "gas", "CCGT": "gas"},
         description="Add a more detailed description of conventional carriers. Any power generation requires the consumption of fuel from nodes representing that fuel.",
+    )
+
+    industry_heat: _IndustryHeatConfig = Field(
+        default_factory=_IndustryHeatConfig,
+        description="Endogenous supply of industry process heat.",
     )
 
     biomass_to_liquid: bool = Field(
@@ -1151,7 +1384,12 @@ class SectorConfig(BaseModel):
         description="Add option for transforming solid biomass into hydrogen with carbon capture.",
     )
     municipal_solid_waste: bool = Field(
-        False, description="Add option for municipal solid waste."
+        False,
+        description="Add municipal solid waste as carbon-neutral fuel for waste-to-energy plants. Only used with `industry: waste_to_energy` or `industry: waste_to_energy_cc`.",
+    )
+    waste_spatial: bool = Field(
+        False,
+        description="Model plastic and municipal solid waste for each bus region instead of one European bus. Only used with `industry: waste_to_energy` or `industry: waste_to_energy_cc`. Waste can be transported between regions if `biomass_transport` is enabled.",
     )
 
     limit_max_growth: _LimitMaxGrowthConfig = Field(
@@ -1168,4 +1406,13 @@ class SectorConfig(BaseModel):
     )
     imports: _ImportsConfig = Field(
         default_factory=_ImportsConfig, description="Imports configuration."
+    )
+
+    endogenous_sectors: list[Literal["steel", "cement"]] = Field(
+        default_factory=list,
+        description="Energy-intensive industry subsectors that are modelled endogenously. Steel covers primary steel only. Cement is then not part of `industry_heat`.",
+    )
+    hbi_relocation: bool = Field(
+        False,
+        description="Allow the relocation of iron ore reduction step.",
     )

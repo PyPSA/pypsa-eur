@@ -6,12 +6,13 @@
 rule build_electricity_demand:
     """Builds national hourly electricity demand time series from ENTSO-E, OPSD and NESO data."""
     input:
-        opsd=rules.retrieve_electricity_demand_opsd.output["csv"],
-        neso=rules.retrieve_electricity_demand_neso.output["csv"],
-        entsoe=rules.retrieve_electricity_demand_entsoe.output["csv"],
+        opsd=rules.retrieve_opsd_electricity_demand.output["csv"],
+        neso=rules.retrieve_neso_electricity_demand.output["csv"],
+        entsoe=rules.retrieve_entsoe_electricity_demand.output["csv"],
         synthetic=lambda w: (
             ancient(rules.retrieve_synthetic_electricity_demand.output["csv"])
             if config_provider("load", "supplement_synthetic")(w)
+            or config_provider("load", "prefer_synthetic")(w)
             else []
         ),
     output:
@@ -38,7 +39,10 @@ rule build_powerplants:
         regions_onshore=resources("onshore_regions.geojson"),
         regions_offshore=resources("offshore_regions.geojson"),
         powerplants=rules.retrieve_powerplants.output["powerplants"],
-        custom_powerplants="data/custom_powerplants.csv",
+        custom_powerplants=branch(
+            config_provider("electricity", "custom_powerplants"),
+            then=config_provider("electricity", "custom_powerplants_fn"),
+        ),
     output:
         resources("powerplants.csv"),
     log:
@@ -94,13 +98,21 @@ rule base_network:
         benchmarks("base_network")
     threads: 4
     resources:
-        mem_mb=2000,
+        mem_mb=4000,
     params:
         countries=config_provider("countries"),
         snapshots=config_provider("snapshots"),
         drop_leap_day=config_provider("enable", "drop_leap_day"),
-        lines=config_provider("lines"),
-        links=config_provider("links"),
+        voltages=config_provider("electricity", "voltages"),
+        base_network=config_provider("electricity", "base_network"),
+        osm_version=config_provider("data", "osm", "version"),
+        lines=config_provider(
+            "lines",
+            subset=["types", "s_max_pu", "under_construction", "reconnect_crimea"],
+        ),
+        links=config_provider(
+            "links", subset=["p_max_pu", "p_min_pu", "under_construction"]
+        ),
         transformers=config_provider("transformers"),
         clustering=config_provider("clustering", "mode"),
         admin_levels=config_provider("clustering", "administrative"),
@@ -160,7 +172,7 @@ rule build_offshore_shapes:
         benchmarks("build_offshore_shapes")
     threads: 1
     resources:
-        mem_mb=1500,
+        mem_mb=4000,
     params:
         countries=config_provider("countries"),
     script:
@@ -170,7 +182,7 @@ rule build_offshore_shapes:
 rule build_nuts3_shapes:
     """Builds NUTS3 and ADM1 region shapes enriched with GDP and population data."""
     input:
-        nuts3_2021=rules.retrieve_eu_nuts_2021.output["shapes_level_3"],
+        nuts3_2021=rules.retrieve_eu_nuts2021.output["shapes_level_3"],
         ba_adm1=f"data/osm_boundaries/build/{OSM_BOUNDARIES_DATASET['version']}/BA_adm1.geojson",
         md_adm1=f"data/osm_boundaries/build/{OSM_BOUNDARIES_DATASET['version']}/MD_adm1.geojson",
         ua_adm1=f"data/osm_boundaries/build/{OSM_BOUNDARIES_DATASET['version']}/UA_adm1.geojson",
@@ -193,7 +205,7 @@ rule build_nuts3_shapes:
         benchmarks("build_nuts3_shapes")
     threads: 1
     resources:
-        mem_mb=1500,
+        mem_mb=4000,
     params:
         countries=config_provider("countries"),
     script:
@@ -215,8 +227,6 @@ rule build_shapes:
     threads: 1
     resources:
         mem_mb=1500,
-    params:
-        countries=config_provider("countries"),
     script:
         scripts("build_shapes.py")
 
@@ -231,9 +241,9 @@ if CUTOUT_DATASET["source"] in ["build"]:
             "logs/build_cutout/{cutout}.log",
         benchmark:
             "benchmarks/build_cutout/{cutout}"
-        threads: config["atlite"].get("nprocesses", 4)
+        threads: atlite_threads
         resources:
-            mem_mb=config["atlite"].get("nprocesses", 4) * 1000,
+            mem_mb=atlite_mem_mb(1000),
         params:
             cutouts=config_provider("atlite", "cutouts"),
         script:
@@ -260,7 +270,7 @@ rule build_ship_raster:
 rule determine_availability_matrix_MD_UA:
     """Computes land availability for renewables in Ukraine and Moldova from Copernicus land cover."""
     input:
-        copernicus=rules.download_copernicus_land_cover.output["tif"],
+        copernicus=rules.retrieve_copernicus_land_cover.output["tif"],
         wdpa=lambda w: (
             rules.retrieve_wdpa.output["gpkg"]
             if config_provider("renewable", w.technology, "natura")(w)
@@ -282,7 +292,6 @@ rule determine_availability_matrix_MD_UA:
             else []
         ),
         country_shapes=resources("country_shapes.geojson"),
-        offshore_shapes=resources("offshore_shapes.geojson"),
         regions=lambda w: (
             resources("onshore_regions.geojson")
             if w.technology in ("onwind", "solar", "solar-hsat")
@@ -301,12 +310,13 @@ rule determine_availability_matrix_MD_UA:
         logs("determine_availability_matrix_MD_UA_{technology}.log"),
     benchmark:
         benchmarks("determine_availability_matrix_MD_UA_{technology}")
-    threads: config["atlite"].get("nprocesses", 4)
+    threads: atlite_threads
     resources:
-        mem_mb=config["atlite"].get("nprocesses", 4) * 5000,
+        mem_mb=atlite_mem_mb(5000),
     params:
-        renewable=config_provider("renewable"),
+        technology=lambda w: config_provider("renewable", w.technology)(w),
         plot_availability_matrix=config_provider("atlite", "plot_availability_matrix"),
+        show_progress=config_provider("atlite", "show_progress"),
     script:
         scripts("determine_availability_matrix_MD_UA.py")
 
@@ -356,7 +366,6 @@ rule determine_availability_matrix:
             else []
         ),
         country_shapes=resources("country_shapes.geojson"),
-        offshore_shapes=resources("offshore_shapes.geojson"),
         regions=lambda w: (
             resources("onshore_regions.geojson")
             if w.technology in ("onwind", "solar", "solar-hsat")
@@ -375,12 +384,16 @@ rule determine_availability_matrix:
         logs("determine_availability_matrix_{technology}.log"),
     benchmark:
         benchmarks("determine_availability_matrix_{technology}")
-    threads: config["atlite"].get("nprocesses", 4)
+    wildcard_constraints:
+        technology=r"(?!MD-UA_)[^/]+",
+    threads: atlite_threads
     resources:
-        mem_mb=config["atlite"].get("nprocesses", 4) * 5000,
+        mem_mb=atlite_mem_mb(5000),
     params:
-        renewable=config_provider("renewable"),
+        technology=lambda w: config_provider("renewable", w.technology)(w),
         plot_availability_matrix=config_provider("atlite", "plot_availability_matrix"),
+        disable_progressbar=config_provider("run", "disable_progressbar"),
+        show_progress=config_provider("atlite", "show_progress"),
     script:
         scripts("determine_availability_matrix.py")
 
@@ -389,7 +402,6 @@ rule build_renewable_profiles:
     """Computes {wildcards.technology} capacity factors, potentials and grid distances per region."""
     input:
         availability_matrix=resources("availability_matrix_{technology}.nc"),
-        offshore_shapes=resources("offshore_shapes.geojson"),
         distance_regions=resources("onshore_regions.geojson"),
         resource_regions=lambda w: (
             resources("onshore_regions.geojson")
@@ -408,13 +420,15 @@ rule build_renewable_profiles:
         benchmarks("build_renewable_profile_{technology}")
     wildcard_constraints:
         technology="(?!hydro).*",  # Any technology other than hydro
-    threads: config["atlite"].get("nprocesses", 4)
+    threads: atlite_threads
     resources:
-        mem_mb=config["atlite"].get("nprocesses", 4) * 5000,
+        mem_mb=atlite_mem_mb(10000),
     params:
         snapshots=config_provider("snapshots"),
         drop_leap_day=config_provider("enable", "drop_leap_day"),
-        renewable=config_provider("renewable"),
+        technology=lambda w: config_provider("renewable", w.technology)(w),
+        disable_progressbar=config_provider("run", "disable_progressbar"),
+        show_progress=config_provider("atlite", "show_progress"),
     script:
         scripts("build_renewable_profiles.py")
 
@@ -422,7 +436,7 @@ rule build_renewable_profiles:
 rule build_co2_prices:
     """Builds a smoothed CO2 price time series from historical daily emission allowance prices."""
     input:
-        csv=rules.retrieve_co2_prices.output["csv"],
+        csv=rules.retrieve_instrat_co2_prices.output["csv"],
     output:
         csv=resources("co2_price.csv"),
     log:
@@ -518,12 +532,14 @@ rule build_line_rating:
         logs("build_line_rating.log"),
     benchmark:
         benchmarks("build_line_rating")
-    threads: config["atlite"].get("nprocesses", 4)
+    threads: atlite_threads
     resources:
-        mem_mb=config["atlite"].get("nprocesses", 4) * 1000,
+        mem_mb=atlite_mem_mb(1000),
     params:
         snapshots=config_provider("snapshots"),
         drop_leap_day=config_provider("enable", "drop_leap_day"),
+        disable_progressbar=config_provider("run", "disable_progressbar"),
+        show_progress=config_provider("atlite", "show_progress"),
     script:
         scripts("build_line_rating.py")
 
@@ -553,7 +569,7 @@ rule build_transmission_projects:
         benchmarks("build_transmission_projects")
     threads: 1
     resources:
-        mem_mb=4000,
+        mem_mb=8000,
     params:
         transmission_projects=config_provider("transmission_projects"),
         line_factor=config_provider("lines", "length_factor"),
@@ -590,7 +606,7 @@ rule add_transmission_projects_and_dlr:
         benchmarks("add_transmission_projects_and_dlr")
     threads: 1
     resources:
-        mem_mb=4000,
+        mem_mb=8000,
     params:
         transmission_projects=config_provider("transmission_projects"),
         dlr=config_provider("lines", "dynamic_line_rating"),
@@ -612,7 +628,7 @@ rule build_electricity_demand_base:
     input:
         base_network=resources("networks/simplified.nc"),
         regions=resources("onshore_regions_simplified.geojson"),
-        raster=rules.retrieve_electricity_demand_energy_atlas.output["tif"],
+        raster=rules.retrieve_jrc_energy_atlas.output["tif"],
         gb_excel=rules.retrieve_desnz_electricity_consumption.output["xlsx"],
         gb_geojson=rules.retrieve_ons_lad.output["geojson"],
         nuts3=resources("nuts3_shapes.geojson"),
@@ -643,7 +659,7 @@ rule build_hac_features:
         logs("build_hac_features.log"),
     benchmark:
         benchmarks("build_hac_features")
-    threads: config["atlite"].get("nprocesses", 4)
+    threads: atlite_threads
     resources:
         mem_mb=10000,
     params:
@@ -658,10 +674,10 @@ rule process_cost_data:
     """Prepares technology cost data with unit alignment, annualised costs and custom modifications."""
     input:
         network=resources("networks/simplified.nc"),
-        costs=lambda w: rules.retrieve_cost_data.output["costs"].format(
+        costs=lambda w: rules.retrieve_costs.output["costs"].format(
             horizon=cost_year(w)
         ),
-        custom_costs=config_provider("costs", "custom_cost_fn"),
+        custom_costs=input_custom_costs,
     output:
         resources("costs_{horizon}_processed.csv"),
     log:
@@ -675,6 +691,20 @@ rule process_cost_data:
         costs=config_provider("costs"),
         max_hours=config_provider("electricity", "max_hours"),
         cost_year=cost_year,
+        solar_dc_ac_ratio=config_provider(
+            "renewable", "solar", "resource", "dc_ac_ratio"
+        ),
+        solar_ac_cost_share=config_provider("renewable", "solar", "ac_cost_share"),
+        solar_hsat_dc_ac_ratio=config_provider(
+            "renewable", "solar-hsat", "resource", "dc_ac_ratio"
+        ),
+        solar_hsat_ac_cost_share=config_provider(
+            "renewable", "solar-hsat", "ac_cost_share"
+        ),
+        solar_rooftop_dc_ac_ratio=config_provider("sector", "solar_rooftop_dc_ac_ratio"),
+        solar_rooftop_ac_cost_share=config_provider(
+            "sector", "solar_rooftop_ac_cost_share"
+        ),
     script:
         scripts("process_cost_data.py")
 
@@ -709,6 +739,7 @@ rule simplify_network:
         ),
         p_max_pu=config_provider("links", "p_max_pu", default=1.0),
         p_min_pu=config_provider("links", "p_min_pu", default=-1.0),
+        linetype_380=config_provider("lines", "types", 380),
     script:
         scripts("simplify_network.py")
 
@@ -746,11 +777,6 @@ rule cluster_network:
         unpack(input_custom_busmap),
         network=resources("networks/simplified.nc"),
         admin_shapes=resources("admin_shapes.geojson"),
-        bidding_zones=lambda w: (
-            resources("bidding_zones.geojson")
-            if config_provider("clustering", "mode")(w) == "administrative"
-            else []
-        ),
         onshore_regions=resources("onshore_regions_simplified.geojson"),
         offshore_regions=resources("offshore_regions_simplified.geojson"),
         hac_features=lambda w: (
@@ -783,14 +809,8 @@ rule cluster_network:
             "clustering", "aggregation_strategies", default={}
         ),
         focus_weights=config_provider("clustering", "focus_weights", default=None),
-        renewable_carriers=config_provider("electricity", "renewable_carriers"),
-        conventional_carriers=config_provider(
-            "electricity", "conventional_carriers", default=[]
-        ),
-        max_hours=config_provider("electricity", "max_hours"),
-        length_factor=config_provider("lines", "length_factor"),
-        cluster_mode=config_provider("clustering", "mode"),
         copperplate_regions=config_provider("clustering", "copperplate_regions"),
+        solver_name=config_provider("solving", "solver", "name"),
     script:
         scripts("cluster_network.py")
 
@@ -821,7 +841,7 @@ rule cluster_electricity_demand:
     benchmark:
         benchmarks("cluster_electricity_demand")
     resources:
-        mem_mb=3000,
+        mem_mb=8000,
     script:
         scripts("cluster_electricity_demand.py")
 
@@ -872,8 +892,6 @@ rule clean_osm_data:
             f"{OSM_DATASET['folder']}/{{country}}/substations_relation.json",
             country=config_provider("countries"),
         ),
-        offshore_shapes=resources("offshore_shapes.geojson"),
-        country_shapes=resources("country_shapes.geojson"),
     output:
         substations=resources(f"osm/clean/substations.geojson"),
         substations_polygon=resources(f"osm/clean/substations_polygon.geojson"),
@@ -927,7 +945,6 @@ rule build_osm_network:
     resources:
         mem_mb=4000,
     params:
-        countries=config_provider("countries"),
         voltages=config_provider("electricity", "voltages"),
         line_types=config_provider("lines", "types"),
         under_construction=config_provider("osm_network_release", "under_construction"),

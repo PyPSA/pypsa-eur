@@ -5,69 +5,434 @@
 
 <!-- Upcoming Release -->
 <!-- ================= -->
+* Doc: Stricter rules for AI-based contributions, see [AI-based Contributions](contributing.md#ai-based-contributions).
 
-* Fix: `build_swiss_energy_balances` now reads the October 2026 edition of the Swiss energy balances (data for 2000-2025), which renamed table rows. ([#2380](https://github.com/PyPSA/pypsa-eur/pull/2380)).
+* Fix: `cluster_network` and the custom constraints in `solve_network` now also work with linopy 1.0. This covers thermal energy storage, battery chargers, bidirectional links, H2 pipeline and gas boiler retrofitting, and the CO2 limits and budgets of perfect foresight ([#2488](https://github.com/PyPSA/pypsa-eur/pull/2488)).
 
-* Fix: With `run: shared_resources: policy: base`, `compose_network` now reads processed costs and the previous perfect-foresight network from the run's own resources folder, not the shared one ([#2379](https://github.com/PyPSA/pypsa-eur/pull/2379)).
+* Fix: The specific energy demand of printing and media reproduction no longer adds the useful energy on top of the final energy of the same processes. This lowers its electricity and low-temperature heat demand per tonne ([#2476](https://github.com/PyPSA/pypsa-eur/pull/2476)).
 
-* Fix: `lines: types` must now define a line type for the 380 kV level; the config validation fails early with a clear message instead of the workflow failing later ([#2166](https://github.com/PyPSA/pypsa-eur/issues/2166)).
+* Fix: With `electricity: base_network: tyndp`, the load and generators of Luxembourg now attach to the node of the bidding zone DE-LU (LUG1). Before, they could attach to a virtual node with only a small link to Belgium, which led to load shedding.
+* Fix: Networks without stores or links no longer fail in `solve_network` with pandas 3.
+* Fix: The memory logging interval (`solving: mem_logging_frequency`) is now read correctly from the config ([#2483](https://github.com/PyPSA/pypsa-eur/pull/2483)).
 
-* Feature: New switches `industry: solid_biomass_for_industry_cc`, `industry: gas_for_industry_cc` and `industry: process_emissions_cc` to disable the carbon capture options for solid biomass for industry, gas for industry and industrial process emissions. All default to `true`, which matches the previous behaviour ([#2357](https://github.com/PyPSA/pypsa-eur/pull/2357)).
+* Fix: Building the OSM network from raw data (`data: osm: source: build`) no longer fails with pandas 3 in `clean_osm_data`.
 
-* Feature: New option `sector: electrolysis` to allow hydrogen electrolysis to be configurable ([#2358](https://github.com/PyPSA/pypsa-eur/pull/2358)).
+* Fix: With `conventional: dynamic_fuel_price: true`, snapshots that do not start on the first of a month now get the fuel price of their month. Before, gas, coal and oil plants had no marginal cost until the next month started ([#2466](https://github.com/PyPSA/pypsa-eur/pull/2466)).
 
-* Feature: Split logging levels between console and log file. The console now defaults to `WARNING`, while the log file of each rule still records `INFO`. Configure via `logging: console_level` and `logging: file_level`. To print info messages to the console as before, set `logging: console_level: INFO` ([#2144](https://github.com/PyPSA/pypsa-eur/pull/2144)).
+## PyPSA-Eur v2026.11.1 (27th November 2026)
 
-* Removed `exclude-newer` exception for `snakemake-executor-plugin-slurm` from `pixi.toml` ([#2352](https://github.com/PyPSA/pypsa-eur/pull/2352)).
-* Fix: correct GEBCO bathymetry CRS typo for Moldova and Ukraine (EPSG: 4236 → 4326)
+**Bugfixes and Compatibility**
 
-* Removed unused `build_transformation_output_coke()` function from `scripts/build_energy_totals.py`. `build_transformation_output_coke` is its own rule and its code lives in `scripts/build_transformation_output_coke.py` ([#2353](https://github.com/PyPSA/pypsa-eur/pull/2353)).
+* Countries that stopped reporting to the Eurostat energy balances (e.g. GB after 2019) now keep the values of
+  their last reported year. Before, the industrial production and energy demand of GB were zero, except for
+  ammonia. This changes results with GB ([#2462](https://github.com/PyPSA/pypsa-eur/pull/2462)).
 
-* Renamed `sector: tes` to `sector: ttes` (tank thermal energy storage), as it now only controls water tanks. Until the next release, `sector: tes` is still accepted with a warning and sets both `sector: ttes` and `sector: district_heating: ptes: enable`, which keeps previous results. Feature: New option `sector: district_heating: ptes: enable` (default `true`) to enable or disable pit thermal energy storage (water pits). Like `sector: district_heating: ates: enable`, it is independent of `sector: ttes`. Fix: the thermal energy storage constraints on energy-to-power ratio and charger-discharger ratio are now added whenever water tanks, water pits or aquifer thermal energy storage are present; previously they were skipped for pit and aquifer storage with `sector: tes: false` ([#2330](https://github.com/PyPSA/pypsa-eur/pull/2330))
+* Sector-coupled runs with an unsorted `countries` list no longer fail in `build_heat_totals`
+  ([#2462](https://github.com/PyPSA/pypsa-eur/pull/2462)).
 
-* Fix: Convert FOM for EGS from %/yr to fractional value ([#2350](https://github.com/PyPSA/pypsa-eur/pull/2350)).
+## PyPSA-Eur v2026.11.0 (27th November 2026)
 
-* Refactor: perfect foresight: avoid unnecessary densification of unset attributes between horizons (memory optimization).
-* **Breaking:** New option `sector: chp: fuel_cc` to select the fuels for which urban central CHP plants with carbon capture are added in addition to the CHP plants without carbon capture. Previously, they were added for all fuels in `sector: chp: fuel`. The default (`solid biomass`, `gas`) keeps default results unchanged; configurations with other CHP fuels must add them to `fuel_cc` to keep their CC variants. An empty list disables CHP with carbon capture ([#2325](https://github.com/PyPSA/pypsa-eur/pull/2325)).
-* Fix: Retrofitting costs of countries without own data (e.g. Montenegro) no longer change between runs. Missing countries are now filled in a fixed order, so countries estimated from neighbours that are themselves estimated get reproducible values.
-* Fix: `load: fixed_year` no longer yields all-NaN load when it differs from the snapshot year ([#2209](https://github.com/PyPSA/pypsa-eur/pull/2209)).
-* Fix: Per-country levels in `clustering: administrative: countries` are no longer ignored. Country keys directly under `clustering: administrative` remain supported ([#2210](https://github.com/PyPSA/pypsa-eur/pull/2210)).
-* **Breaking:** The `plotting:` configuration block is now validated by the Pydantic config schema, and `config/plotting.default.yaml` is generated by `pixi run generate-config`. Values of `plotting: tech_colors` must now be hex color strings (e.g. `#235ebc`); named colors like `red` are rejected. Default values are unchanged, except that the missing `heat_source_map` section has been added ([#2296](https://github.com/PyPSA/pypsa-eur/pull/2296)).
+This release adds endogenous steel, cement and industry process heat, land-based carbon dioxide removal and
+LNG as shipping fuel. Historical emissions now come from the latest national inventories. Solar PV now has a
+DC/AC ratio and refers to AC capacity. Some configuration keys changed. See the [migration
+guide](migration.md#v2026-11) for the steps to update an existing configuration.
 
-* Refactor: Only request power plant, gas network, gas input location, heat totals, salt cavern and GHG emission files when the configuration uses them, which shrinks the DAG. Fix: with `sector: hydrogen_underground_storage: false`, nodes with salt cavern potential previously received no hydrogen storage at all; they now get hydrogen tank storage like all other nodes ([#2248](https://github.com/PyPSA/pypsa-eur/pull/2248)).
+**Features**
 
-* Feature: `clustering: administrative: countries` also accepts NUTS codes of subregions (e.g. `DEA: 3`) to set a different administrative level within a country ([#2146](https://github.com/PyPSA/pypsa-eur/pull/2146)).
+* **Industry:**
 
-* **Breaking:** `electricity: transmission_limit` can be set per planning horizon (e.g. `{2030: v1.05, 2040: v1.1}`). With myopic foresight, the limit of each subsequent planning horizon now refers to the transmission capacities built by the previous planning horizon instead of today's grid, allowing for incremental transmission expansion ([#1918](https://github.com/PyPSA/pypsa-eur/pull/1918)).
-* Fix: Offshore wind availability no longer fails when `MD` but not `UA` is in `countries`, since Moldova has no offshore regions.
-* Feature: New option `clustering: simplify_network: to_380` to keep original voltage levels and transformers instead of mapping everything to 380 kV. Lines of different voltage levels are no longer merged in clustering. Power plants are now matched to buses by the country of the clustered buses instead of bus name prefixes, which fixes `cluster_network: n_clusters: all` for OSM-based networks whose bus names do not start with the country code.
+    - Added the option to optimise primary steel and cement production instead of using exogenous energy
+      demand. Steel comes from blast furnaces or from direct reduction with electric arc furnaces, cement from
+      kilns. Both can be retrofitted with carbon capture. Set with `sector: endogenous_sectors`
+      ([#1719](https://github.com/PyPSA/pypsa-eur/pull/1719)).
 
-* Feature: New option `conventional: estimate_efficiencies` (disabled by default) to fill missing power plant efficiencies with a carrier- and age-dependent linear heuristic with configurable parameters ([#2076](https://github.com/PyPSA/pypsa-eur/pull/2076)).
+    - Added the option to optimise the supply of industry process heat above 100 °C in three temperature bands
+      with boilers, direct firing, heat pumps and carbon capture, instead of using exogenous fuel shares. The
+      steel sector is not covered. Enable with `sector: industry_heat: enable`
+      ([#1943](https://github.com/PyPSA/pypsa-eur/pull/1943)).
 
-* Fix: Replace hard coded path for EGS capacity factors ([#2319](https://github.com/PyPSA/pypsa-eur/pull/2319))
+    - Added the option to add existing steel, cement, ammonia and methanol plants in myopic and perfect
+      foresight runs with `existing_capacities: industry_plants`
+      ([#1719](https://github.com/PyPSA/pypsa-eur/pull/1719)).
 
+    - Industrial electricity demand now follows hourly load profiles per industry branch from
+      [FfE](https://opendata.ffe.de/dataset/normalized-industrial-electrical-load-profiles-germany/) instead
+      of a flat profile ([#1875](https://github.com/PyPSA/pypsa-eur/pull/1875)).
 
-* Bugfix: enhanced geothermal systems (`sector: enhanced_geothermal: enable: true`) could not be added in either capacity-factor mode. With `var_cf: true` the compose step passed a placeholder path instead of the built capacity factors, and with `var_cf: false` a static efficiency was indexed like a time series.
+    - Added the option to add methanol-to-olefins/aromatics as an alternative to naphtha for high-value
+      chemicals with `sector: methanol: meoh_to_oa` ([#1719](https://github.com/PyPSA/pypsa-eur/pull/1719)).
 
-* Bugfix: the development rule `base_network_incumbent` could not run because its output names did not match those written by `base_network.py`.
+    - Added switches to disable the carbon capture options for solid biomass for industry, gas for industry
+      and process emissions (`industry: solid_biomass_for_industry_cc`, `industry: gas_for_industry_cc`,
+      `industry: process_emissions_cc`) ([#2357](https://github.com/PyPSA/pypsa-eur/pull/2357)).
 
-* The unit tests now check every `config/test/*.yaml` for unknown configuration keys. Two electricity-only test configurations carried stale keys that were silently ignored.
+* Added a DC/AC ratio for solar PV. Availability, capacities and potentials now refer to AC capacity, like the
+  costs, and the availability is clipped at the inverter limit. Previously, they referred to DC capacity. Set
+  the inverter sizing with `renewable: solar: resource: dc_ac_ratio` and its effect on costs with `renewable:
+  solar: ac_cost_share` (rooftop: `sector: solar_rooftop_dc_ac_ratio`, `sector: solar_rooftop_ac_cost_share`).
+  This changes default results ([#2078](https://github.com/PyPSA/pypsa-eur/pull/2078)).
 
-* Developers note: removed unused helper functions (`get_opt`, `find_opt`, `aggregate_*`, `progress_retrieve`, `parse`) from `_helpers.py` and dead functions from `prepare_network.py` and `prepare_sector_network.py`.
+* **Carbon management:**
 
-* Documentation: removed stale wildcard-era instructions and links to the old PyPSA-Eur-Sec configuration, corrected paths and commands in the tutorials, installation, foresight and retrieve pages, and restored the rule documentation for scripts in subdirectories (`build_cop_profiles`, `build_ptes_operations`, ...). The installation page now recommends checking out a release. The `sector`, `data` and new `pypsa_eur` configuration tables are generated from the schema, all wildcards and the collection targets are documented, the retrieve page now focuses on rules needing credentials, and the data inventory is complete and checked against `data/versions.csv` by a unit test.
+    - Added enhanced rock weathering, biochar, afforestation and perennial grass as land-based carbon dioxide
+      removal options. Their potentials derive from CORINE land cover or, for perennial grass, from the
+      cropland freed by the phase-out of unsustainable bioliquids. We acknowledge funding to Alberto Alamia
+      from [CORC](https://corc.au.dk/) ([#2405](https://github.com/PyPSA/pypsa-eur/pull/2405)).
 
-* **Breaking:** The linear approximation of AC line losses (`solving: options: transmission_losses`) now uses secants instead of tangents, which underestimates losses less. The option now takes `false`, `true` (PyPSA defaults) or a dict passed to PyPSA (default `{mode: secants, atol: 15, rtol: 0.5}`). Integers are deprecated; use `{mode: tangents, segments: 2}` for the previous behaviour ([#2301](https://github.com/PyPSA/pypsa-eur/pull/2301)).
-* Documentation: the *Design* section is renamed to *Model Description* and restructured into one page per carrier and sector (electricity, heating, transport, industry, hydrogen, ammonia, methane, oil, methanol, biomass, carbon management) plus pages on the model overview, model resolution and foresight. All pages use the same headings (demand, supply, conversion, storage, transport), start with badges showing in which model variants they apply, show electricity-only differences in tabs, and cite literature through `mkdocs-bibtex`. The cited references are added to `doc/publications.bib`. The former *Supply and Demand* and *Spatial Resolution* pages are replaced, the *Foresight* page is trimmed to the planning concepts, and the *Techno-Economic Assumptions* page moves into the *Model Description* section.
+    - Added the option to add gas CCGTs with post-combustion carbon capture with `sector: ccgt_cc`
+      ([#2418](https://github.com/PyPSA/pypsa-eur/pull/2418)).
 
-* Removed the unused rule `build_simplified_population_layouts`, which pointed to a script whose inputs it did not provide and whose output no rule consumed ([#2315](https://github.com/PyPSA/pypsa-eur/pull/2315)).
+    - Added the option to count the cultivation emissions of unsustainable bioliquids, including N2O in CO2
+      equivalents, with `sector: unsustainable_biomass_upstream_emissions`
+      ([#2405](https://github.com/PyPSA/pypsa-eur/pull/2405)).
 
-* Documentation: the *Rules Overview* pages are generated from the workflow. Every rule in `rules/*.smk` now carries a one-line docstring, which Snakemake also prints as the job message (with wildcards filled in) in place of the removed `message:` blocks, and the `rules()` macro in `doc/macros.py` renders per rule its summary, script, inputs, outputs, settings and wildcards parsed from the Snakemake files (`doc/rule_docs.py`), followed by the script's module docstring. The former *Building Electricity Networks* and *Building Sector-Coupled Networks* pages are split into pages under `doc/rules/` by theme: regions and weather, transmission grid, electricity demand and supply, population and energy balances, heating, transport, industry, costs and prices, biomass, gas and carbon, composing and solving, plotting. A new index page lists these pages and explains how to read a rule entry. Legacy input, output and settings listings in module docstrings are removed in favour of the generated blocks. Missing and minimal module docstrings were written following a compact template recorded in the contributing guide; `test/test_docs.py` checks that every rule is documented and that docstring placeholders are wildcards of the rule ([#2315](https://github.com/PyPSA/pypsa-eur/pull/2315)).
-* Documentation: the *Design* section is restructured into one page per carrier and sector (electricity, heating, transport, industry, hydrogen, ammonia, methane, oil, methanol, biomass, carbon management) plus pages on the model overview, model resolution and foresight. All pages use the same headings (demand, supply, conversion, storage, transport), start with badges showing in which model variants they apply, show electricity-only differences in tabs, and cite literature through `mkdocs-bibtex`. The cited references are added to `doc/publications.bib`. The former *Supply and Demand* and *Spatial Resolution* pages are replaced, and the *Foresight* page is trimmed to the planning concepts.
+    - Urban central CHP plants with carbon capture are now only added for selected fuels. Previously, they
+      were added for all fuels in `sector: chp: fuel`. The default (`solid biomass`, `gas`) keeps default
+      results. An empty list disables CHP with carbon capture. Set with `sector: chp: fuel_cc`
+      ([#2325](https://github.com/PyPSA/pypsa-eur/pull/2325)).
 
-* Documentation: removed stale wildcard-era instructions and links to the old PyPSA-Eur-Sec configuration, corrected paths and commands in the tutorials, installation, foresight and retrieve pages, and restored the rule documentation for scripts in subdirectories (`build_cop_profiles`, `build_ptes_operations`, ...). The installation page now recommends checking out a release. The `sector`, `data` and new `pypsa_eur` configuration tables are generated from the schema, all wildcards and the collection targets are documented, the retrieve page now focuses on rules needing credentials, and the data inventory is complete and checked against `data/versions.csv` by a unit test.
+* **Shipping:**
 
-* Fix: remove deprecated `cutouts` directory and stale references ([#2372](https://github.com/PyPSA/pypsa-eur/pull/2372))
+    - Added LNG as shipping fuel and the option to optimise the shares of shipping fuels (`sector:
+      shipping_lng_share`, `sector: shipping_endogenous`)
+      ([#2317](https://github.com/PyPSA/pypsa-eur/pull/2317)).
+
+    - Hydrogen for shipping is now always liquefied, including the electricity demand. The option `sector:
+      shipping_hydrogen_liquefaction` was removed and the carrier `H2 for shipping` was renamed to `shipping
+      hydrogen` ([#2317](https://github.com/PyPSA/pypsa-eur/pull/2317)).
+
+* **Clustering and transmission:**
+
+    - Added the option to keep original voltage levels and transformers instead of mapping everything to 380
+      kV. Lines of different voltage levels are no longer merged in clustering. Set with `clustering:
+      simplify_network: to_380` ([#2321](https://github.com/PyPSA/pypsa-eur/pull/2321)).
+
+    - Administrative clustering can use a different administrative level within a country by NUTS codes of
+      subregions (e.g. `DEA: 3`) in `clustering: administrative: countries`
+      ([#2320](https://github.com/PyPSA/pypsa-eur/pull/2320)).
+
+    - The transmission expansion limit can be set per planning horizon (e.g. `{2030: v1.05, 2040: v1.1}`).
+      With myopic foresight, the limit of each planning horizon now refers to the transmission capacities of
+      the previous planning horizon instead of today's grid. Set with `electricity: transmission_limit`
+      ([#1918](https://github.com/PyPSA/pypsa-eur/pull/1918)).
+
+* Added the option to model waste for waste-to-energy plants per bus region, with transport if biomass
+  transport is enabled. By default, waste is now collected in one European bus. Set with `sector:
+  waste_spatial` ([#1654](https://github.com/PyPSA/pypsa-eur/pull/1654)).
+
+* Added the option to use synthetic electricity demand wherever available and historical data only to fill its
+  gaps, e.g. for a consistent method across weather years. The synthetic data now includes Kosovo. Set with
+  `load: prefer_synthetic` ([#2339](https://github.com/PyPSA/pypsa-eur/pull/2339)).
+
+* Added the option to fill missing power plant efficiencies with a carrier- and age-dependent linear heuristic
+  with `conventional: estimate_efficiencies` ([#2076](https://github.com/PyPSA/pypsa-eur/pull/2076)).
+
+* The path of the custom power plants is now configurable and can be several files (`electricity:
+  custom_powerplants_fn`) ([#2388](https://github.com/PyPSA/pypsa-eur/pull/2388)).
+
+* Custom cost overwrites can come from a list of files, applied in order (`costs: custom_cost_fn`)
+  ([#2396](https://github.com/PyPSA/pypsa-eur/pull/2396)).
+
+* Added the option to disable hydrogen electrolysis with `sector: electrolysis`
+  ([#2358](https://github.com/PyPSA/pypsa-eur/pull/2358)).
+
+* Added solver options for the commercial solver MOSEK (`mosek-default`)
+  ([#2399](https://github.com/PyPSA/pypsa-eur/pull/2399)).
+
+* Split the logging levels of console and log file. The console now defaults to `WARNING`, while the log file
+  of each rule still records `INFO`. Set with `logging: console_level` and `logging: file_level`
+  ([#2144](https://github.com/PyPSA/pypsa-eur/pull/2144)).
+
+**Changes**
+
+* Historical emissions now come from the latest national inventories (1990-2024): EEA for EU, EEA and Energy
+  Community countries (`ghg_emissions`, new `ghg_emissions_energy_community`) and DESNZ for Great Britain (new
+  `desnz_ghg_emissions`). [build_co2_totals][] writes emissions per country, year and sector, which
+  [compose_network][] and [plot_summary][] read. The baseline for relative targets still excludes
+  international aviation and shipping; the new option `co2_budget: international_bunkers` includes them.
+  `co2_budget: emissions_scope` accepts only `CO2` and `All greenhouse gases - (CO2 equivalent)`. `energy:
+  base_emissions_year` was removed ([#2337](https://github.com/PyPSA/pypsa-eur/pull/2337)).
+
+* The first and last snapshot (`snapshots: start`, `snapshots: end`) are now both included, as in
+  `pandas.date_range` with default arguments. The option `snapshots: inclusive` was removed. The workflow
+  stops with an error if `inclusive` is set or if `end` is a date without time. See the [migration
+  guide](migration.md#v2026-11) ([#2345](https://github.com/PyPSA/pypsa-eur/pull/2345)).
+
+* Removed the `pypsa_eur` configuration section. Sector-coupled models no longer add and later remove
+  electricity components. Power plants whose fuels the sector model tracks (OCGT, CCGT, oil, coal, lignite,
+  biomass, waste) and hydrogen storage are skipped; all others are kept, now also geothermal and, with
+  `electricity: estimate_battery_capacities`, existing batteries. To drop a technology, remove it from
+  `electricity: conventional_carriers` or `electricity: renewable_carriers`
+  ([#2370](https://github.com/PyPSA/pypsa-eur/pull/2370)).
+
+* The linear approximation of AC line losses (`solving: options: transmission_losses`) now uses secants
+  instead of tangents, which underestimates losses less. The option takes `false`, `true` (PyPSA defaults) or
+  a dict passed to PyPSA. Integers are deprecated; use `{mode: tangents, segments: 2}` for the previous
+  behaviour ([#2301](https://github.com/PyPSA/pypsa-eur/pull/2301)).
+
+* Water tanks and pit thermal energy storage now have separate switches. `sector: tes` was renamed to `sector:
+  ttes` (tank thermal energy storage), and the new option `sector: district_heating: ptes: enable` controls
+  pit storage. Until the next release, `sector: tes` is still accepted with a warning and sets both
+  ([#2330](https://github.com/PyPSA/pypsa-eur/pull/2330)).
+
+* The Snakemake configuration is now stored in `n.meta["snakemake_config"]` instead of replacing all of
+  `n.meta`, so other metadata can be kept alongside ([#1874](https://github.com/PyPSA/pypsa-eur/pull/1874)).
+
+* The `plotting` configuration is now validated, and `config/plotting.default.yaml` is generated by `pixi run
+  generate-config`. Values of `plotting: tech_colors` must be hex colour strings (e.g. `#235ebc`); named
+  colours like `red` are rejected ([#2296](https://github.com/PyPSA/pypsa-eur/pull/2296)).
+
+* Removed the integration of the discontinued OETC service. A non-empty `solving: oetc` section now raises an
+  error ([#2398](https://github.com/PyPSA/pypsa-eur/pull/2398)).
+
+* The duration of iron-air storage now counts hours at rated output instead of hours of stored energy, as
+  duration and cost per kWh are quoted for iron-air. This changes results with `electricity: max_hours:
+  iron-air` ([#2298](https://github.com/PyPSA/pypsa-eur/pull/2298)).
+
+* The capital cost of existing capacity of extendable assets is no longer subtracted from the objective as a
+  constant, which removes a large bound from the optimisation problem. `solving: check_objective` now compares
+  the total system cost from `n.statistics` instead of `n.objective`, so `expected_value` must be updated
+  ([#2455](https://github.com/PyPSA/pypsa-eur/pull/2455)).
+
+* Pass-through links and generators without investment cost in sector-coupled networks (e.g. fuel supply, fuel
+  demand, process emissions, CO2 and heat venting) now have a fixed infinite capacity instead of an extendable
+  one. Their optimal capacity is reported as infinite ([#2440](https://github.com/PyPSA/pypsa-eur/pull/2440)).
+
+* Candidate corridors for new hydrogen and carbon dioxide pipelines and for biomass transport now come from a
+  Delaunay triangulation of the regions instead of the electricity grid, with settings per carrier under
+  `sector: transport_corridors`. This changes default results
+  ([#2351](https://github.com/PyPSA/pypsa-eur/pull/2351)).
+
+* Methanol-powered ships are now as efficient as oil-powered ships (`sector: shipping_methanol_efficiency`),
+  following the Fourth IMO GHG Study 2020. This changes default results
+  ([#2317](https://github.com/PyPSA/pypsa-eur/pull/2317)).
+
+* **Data:**
+
+    - Updated the techno-economic assumptions to `technology-data` v0.16.0. This changes default results
+      ([#2426](https://github.com/PyPSA/pypsa-eur/pull/2426)).
+
+    - Updated the power plant dataset to `powerplantmatching` v0.9.1
+      ([#2356](https://github.com/PyPSA/pypsa-eur/pull/2356)).
+
+    - Updated the default prebuilt OSM network to [v0.8](https://zenodo.org/records/23896564)
+      ([#2389](https://github.com/PyPSA/pypsa-eur/pull/2389)).
+
+    - Updated the Global Energy Monitor steel and cement trackers and added the Global Chemicals Tracker. It
+      replaces `data/ammonia_plants.csv` and now distributes ammonia, methanol and high-value chemicals
+      production by plant capacities. This changes the regional distribution of industrial production
+      ([#1719](https://github.com/PyPSA/pypsa-eur/pull/1719)).
+
+    - The HERA river discharge and air temperature data (new `data: hera`, `data: hera_test_cutout`) and the
+      seawater temperature data are now versioned and mirrored for the year 2013. Seawater temperature no
+      longer needs Copernicus Marine credentials by default; other years need `source: primary`
+      ([#2461](https://github.com/PyPSA/pypsa-eur/pull/2461)).
+
+* **Workflow and code:**
+
+    - Rules receive only the configuration keys and input files their scripts use, so unrelated configuration
+      changes no longer trigger reruns and the DAG shrinks
+      ([#2354](https://github.com/PyPSA/pypsa-eur/pull/2354),
+      [#2248](https://github.com/PyPSA/pypsa-eur/pull/2248)).
+
+    - Scripts read configuration only through rule `params`, not through `snakemake.config`. Exceptions are
+      logging, scenario handling, network metadata and the solving scripts
+      ([#2340](https://github.com/PyPSA/pypsa-eur/pull/2340)).
+
+    - Retrieve rules are named after their datasets (e.g. `retrieve_costs`, `retrieve_scigrid_gas`). Thread
+      counts and memory of the atlite-based rules follow the scenario-aware configuration
+      ([#2313](https://github.com/PyPSA/pypsa-eur/pull/2313)).
+
+    - [build_renewable_profiles][] derives the resource class masks from the availability matrix instead of
+      rasterising all regions again. With more than one resource class, only eligible cells now set the class
+      bounds ([#2411](https://github.com/PyPSA/pypsa-eur/pull/2411)).
+
+    - Perfect foresight needs less memory, because unset attributes are no longer densified between horizons
+      ([#2347](https://github.com/PyPSA/pypsa-eur/pull/2347)).
+
+    - The OSM network comparison also compares DC links and exports `links.csv`
+      ([#2387](https://github.com/PyPSA/pypsa-eur/pull/2387)).
+
+* **Documentation:**
+
+    - Renamed the *Design* section to *Model Description* and restructured it into one page per carrier and
+      sector, plus pages on the model overview, model resolution and foresight. It replaces the former *Supply
+      and Demand* and *Spatial Resolution* pages ([#2314](https://github.com/PyPSA/pypsa-eur/pull/2314)).
+
+    - The *Rules Overview* pages are generated from the workflow. Every rule carries a one-line docstring,
+      which Snakemake prints as the job message in place of the removed `message:` blocks. `test/test_docs.py`
+      checks that every rule is documented ([#2315](https://github.com/PyPSA/pypsa-eur/pull/2315)).
+
+    - Added the section *Insights* with model setup guidance, starting with a page on the effect of temporal
+      aggregation ([#2386](https://github.com/PyPSA/pypsa-eur/pull/2386)).
+
+**Bugfixes and Compatibility**
+
+* PyPSA-Eur now requires PyPSA 1.1 and atlite 0.8 or newer. The compatibility code for older PyPSA versions
+  was removed ([#2436](https://github.com/PyPSA/pypsa-eur/pull/2436),
+  [#2078](https://github.com/PyPSA/pypsa-eur/pull/2078)).
+
+* Removed the upper version limit of linopy and raised the memory requests of rules that ran out of memory in
+  a run with all countries on a cluster ([#2458](https://github.com/PyPSA/pypsa-eur/pull/2458)).
+
+* Fixed the capital costs of lines and DC links, which did not include `lines: length_factor` and `links:
+  length_factor` since [#1511](https://github.com/PyPSA/pypsa-eur/pull/1511). This increases transmission
+  costs in all runs ([#2344](https://github.com/PyPSA/pypsa-eur/pull/2344)).
+
+* Fixed the electricity demand distribution keys of Great Britain, which were not renormalised after adding
+  Northern Ireland and overstated the national load ([#2456](https://github.com/PyPSA/pypsa-eur/pull/2456)).
+
+* Fixed the clustered population layouts and solar rooftop potentials, which lost the population of coastal
+  grid cells in proportion to their sea area. This changes default results
+  ([#2459](https://github.com/PyPSA/pypsa-eur/pull/2459)).
+
+* Fixed hydro reservoirs: storage capacity (`renewable: hydro: hydro_max_hours`) no longer depends on the
+  first unit of each country, and reservoirs dispatch with an efficiency of 1, because their inflow is scaled
+  to net generation. This changes default results ([#2428](https://github.com/PyPSA/pypsa-eur/pull/2428),
+  [#2424](https://github.com/PyPSA/pypsa-eur/pull/2424)).
+
+* Fixed today's industry demand for high-value chemicals, which included the gas and electricity of today's
+  ammonia plants that the ammonia demand already covers. This changes default results
+  ([#2448](https://github.com/PyPSA/pypsa-eur/pull/2448)).
+
+* Fixed [build_gas_network][], which dropped the capacity and length of gas pipelines that need no correction.
+  This changes default results ([#2433](https://github.com/PyPSA/pypsa-eur/pull/2433)).
+
+* Fixed power plants with post-combustion carbon capture (`sector: coal_cc`, `sector: methanol:
+  methanol_to_power: ccgt_cc`): they now lose electricity for the steam that regenerates the capture solvent,
+  and their capture energy scales with the captured instead of the total CO2. Coal with carbon capture now
+  uses `sector: cc_capital_cost_factor: coal` and its own carrier `coal CC`
+  ([#2418](https://github.com/PyPSA/pypsa-eur/pull/2418)).
+
+* Fixed several issues with myopic foresight:
+
+    - Regional CO2 sequestration potentials no longer accumulate across planning horizons. The option `sector:
+      co2_sequestration_lifetime` was removed ([#2369](https://github.com/PyPSA/pypsa-eur/pull/2369)).
+
+    - Sector-coupled models now model existing nuclear power plants only as links from uranium with their
+      build years and retirement dates, not also as generators that never retire
+      ([#2370](https://github.com/PyPSA/pypsa-eur/pull/2370)).
+
+    - Gas pipeline capacity is reduced by the capacity already retrofitted to hydrogen in previous planning
+      horizons (`sector: H2_retrofit`) ([#2344](https://github.com/PyPSA/pypsa-eur/pull/2344)).
+
+    - Only district heating heat pumps of previous planning horizons get the COPs of the current horizon, no
+      longer also decentral heat pumps ([#2344](https://github.com/PyPSA/pypsa-eur/pull/2344)).
+
+    - For existing power plants built in the base year, the minimum capacity of the extendable link is
+      converted from electrical output to fuel input ([#2344](https://github.com/PyPSA/pypsa-eur/pull/2344)).
+
+    - [compose_network][] no longer fails when a heat pump with an explicit heat source exists with several
+      build years ([#2444](https://github.com/PyPSA/pypsa-eur/pull/2444)).
+
+* Fixed existing gas storage capacities, which used the cushion gas volume instead of the working gas volume
+  of SciGRID_gas ([#2344](https://github.com/PyPSA/pypsa-eur/pull/2344)).
+
+* Monthly gas and oil prices (`conventional: dynamic_fuel_price`) are now converted from gross to net
+  calorific value to match the net efficiencies of the power plants
+  ([#2344](https://github.com/PyPSA/pypsa-eur/pull/2344)).
+
+* Fixed enhanced geothermal systems, which could not be added since the previous release. Also fixed the
+  efficiency of the organic Rankine cycle, the unit of the fixed operation and maintenance cost, and the
+  reservoir constraints of flexible operation (`sector: enhanced_geothermal: max_boost`)
+  ([#2310](https://github.com/PyPSA/pypsa-eur/pull/2310),
+  [#2319](https://github.com/PyPSA/pypsa-eur/pull/2319),
+  [#2350](https://github.com/PyPSA/pypsa-eur/pull/2350),
+  [#2414](https://github.com/PyPSA/pypsa-eur/pull/2414),
+  [#2445](https://github.com/PyPSA/pypsa-eur/pull/2445),
+  [#2416](https://github.com/PyPSA/pypsa-eur/pull/2416)).
+
+* The thermal energy storage constraints on energy-to-power ratio and charger-discharger ratio are now added
+  whenever water tanks, water pits or aquifer storage are present
+  ([#2330](https://github.com/PyPSA/pypsa-eur/pull/2330)).
+
+* Nodes with salt cavern potential now get hydrogen tank storage like all other nodes if underground storage
+  is disabled (`sector: hydrogen_underground_storage: false`)
+  ([#2248](https://github.com/PyPSA/pypsa-eur/pull/2248)).
+
+* Ammonia production of countries without listed ammonia plants is no longer dropped
+  ([#1719](https://github.com/PyPSA/pypsa-eur/pull/1719)).
+
+* The gas limit now also works with sector coupling, where it limits the supply of fossil gas (`electricity:
+  gaslimit`) ([#2446](https://github.com/PyPSA/pypsa-eur/pull/2446)).
+
+* Waste-to-energy with carbon capture now works without waste-to-energy plants without carbon capture
+  (`industry: waste_to_energy_cc`) ([#1654](https://github.com/PyPSA/pypsa-eur/pull/1654)).
+
+* Fixed special network setups:
+
+    - Unclustered networks now run with sector coupling and with OSM-based networks whose bus names do not
+      start with the country code (`clustering: cluster_network: n_clusters: all`)
+      ([#2447](https://github.com/PyPSA/pypsa-eur/pull/2447),
+      [#2321](https://github.com/PyPSA/pypsa-eur/pull/2321)).
+
+    - Sector-coupled networks with a single bus work again
+      ([#2351](https://github.com/PyPSA/pypsa-eur/pull/2351)).
+
+    - Runs without EU27 countries (e.g. only GB, CH, NO or Balkan countries) and sector-coupled runs without
+      seaports (e.g. AT and CH) now work. Without EU27 countries in the run, countries without JRC-IDEES data
+      take averages of all EU27 countries ([#2457](https://github.com/PyPSA/pypsa-eur/pull/2457)).
+
+    - Runs with only landlocked countries and offshore technologies disabled work again
+      ([#2378](https://github.com/PyPSA/pypsa-eur/pull/2378)).
+
+    - Gas pipelines and offshore wind profiles no longer fail for buses without an onshore region
+      ([#2429](https://github.com/PyPSA/pypsa-eur/pull/2429),
+      [#2425](https://github.com/PyPSA/pypsa-eur/pull/2425)).
+
+    - Offshore wind availability no longer fails when `MD` but not `UA` is in `countries`
+      ([#2322](https://github.com/PyPSA/pypsa-eur/pull/2322)).
+
+* Fixed the OSM network build: AC-tagged relations are no longer imported as DC links, GW ratings are
+  converted to MW, and incomplete DC links no longer affect converter voltage and capacity
+  ([#2387](https://github.com/PyPSA/pypsa-eur/pull/2387)).
+
+* Transmission projects are now checked for duplicates by their geometry, which removes a duplicated TYNDP
+  link ([#2362](https://github.com/PyPSA/pypsa-eur/pull/2362)).
+
+* Fixed configuration handling:
+
+    - [compose_network][] reads processed costs and the previous perfect foresight network from the run's own
+      resources folder with `run: shared_resources: policy: base`
+      ([#2379](https://github.com/PyPSA/pypsa-eur/pull/2379)).
+
+    - A fixed load year no longer yields missing load when it differs from the snapshot year (`load:
+      fixed_year`) ([#2209](https://github.com/PyPSA/pypsa-eur/pull/2209)).
+
+    - Per-country levels in `clustering: administrative: countries` are no longer ignored
+      ([#2210](https://github.com/PyPSA/pypsa-eur/pull/2210)).
+
+    - An empty `costs: custom_cost_fn` disables custom cost overwrites
+      ([#2396](https://github.com/PyPSA/pypsa-eur/pull/2396)).
+
+    - The validation now fails early if no line type is defined for the 380 kV level (`lines: types`)
+      ([#2365](https://github.com/PyPSA/pypsa-eur/pull/2365)).
+
+    - Approximating missing EIA hydro data no longer fails with an `AttributeError` (`renewable: hydro:
+      eia_approximate_missing`) ([#2453](https://github.com/PyPSA/pypsa-eur/pull/2453)).
+
+    - An empty `config/config.yaml` is ignored instead of causing an error
+      ([#2344](https://github.com/PyPSA/pypsa-eur/pull/2344)).
+
+    - `pixi run generate-config` now runs on Windows ([#2432](https://github.com/PyPSA/pypsa-eur/pull/2432)).
+
+* The equity constraint (`EQ` option) no longer fails with `pandas` v3 and now scales hydro inflow and
+  spillage by the dispatch efficiency ([#2344](https://github.com/PyPSA/pypsa-eur/pull/2344)).
+
+* Balance maps no longer fail when some sectors are disabled
+  ([#2344](https://github.com/PyPSA/pypsa-eur/pull/2344)).
+
+* Retrofitting costs of countries without own data (e.g. Montenegro) no longer change between runs
+  ([#2342](https://github.com/PyPSA/pypsa-eur/pull/2342)).
+
+* [build_swiss_energy_balances][] reads the October 2026 edition of the Swiss energy balances, which renamed
+  table rows ([#2380](https://github.com/PyPSA/pypsa-eur/pull/2380)).
+
+* [build_dh_areas][] no longer fails for countries without district heating area data, and
+  [plot_heat_source_map][] runs again ([#2340](https://github.com/PyPSA/pypsa-eur/pull/2340)).
+
+* Small robustness fixes for OSM network versions, the WDPA retrieval, Windows and central heating forward
+  temperatures ([#2344](https://github.com/PyPSA/pypsa-eur/pull/2344)).
 
 ## PyPSA-Eur v2026.09.0 (25th September 2026)
 
@@ -219,7 +584,6 @@ for file name mappings and configuration changes in detail.
 * Fixed typos in the log file extensions of [build_daily_heat_demand][] and [build_hourly_heat_demand][]
   ([#2275](https://github.com/PyPSA/pypsa-eur/pull/2275)).
 
-* **Breaking:** `electricity: max_hours: iron-air` now counts hours at rated output rather than hours of stored energy, matching how duration and cost per kWh are quoted for iron-air. The store is therefore sized by `max_hours / efficiency_dispatch`, and the store cost of iron-air added as `Store` is converted to cost per MWh stored. Cost per MW is unchanged, so iron-air becomes more capable per euro and results including it will change ([#2298](https://github.com/PyPSA/pypsa-eur/pull/2298)).
 
 ## PyPSA-Eur v2026.08.0 (19th August 2026)
 
@@ -3952,11 +4316,12 @@ It is [archived on Zenodo](https://zenodo.org/records/1146666).
   `[pypsa-bot] run sync-locks` workflow do it) and merge them first.
 
 * Finalise the release notes at `doc/release_notes.md`: group the entries of the upcoming release into
-  **Features**, **Changes** and **Bugfixes and Compatibility**, add the release heading
+  **Features**, **Changes** and **Bugfixes and Compatibility**, add a section to the migration guide for
+  changes that users must act on, add the release heading
   `## PyPSA-Eur vYYYY.MM.0 (Dth Month YYYY)` and comment out the `Upcoming Release` heading.
 
-* Update the version number in `CITATION.cff`, `scripts/lib/validation/config/_schema.py` and
-  `doc/configuration.md`, then regenerate `config/config.default.yaml` and `config/schema.default.json`
+* Update the version number in `CITATION.cff`, `scripts/lib/validation/config/_schema.py`,
+  `doc/configuration.md` and `doc/installation.md`, then regenerate `config/config.default.yaml` and `config/schema.default.json`
   with `pixi run generate-config`.
 
 * Make a `git commit`.

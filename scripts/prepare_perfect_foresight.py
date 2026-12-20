@@ -26,41 +26,8 @@ from scripts.add_existing_baseyear import add_build_year_to_new_assets
 
 logger = logging.getLogger(__name__)
 
-logger.warning(
-    "Running perfect foresight is not properly tested and may not work as expected. "
-    "Use at your own risk!"
-)
-
 
 # helper functions ---------------------------------------------------
-
-
-def extend_snapshot_multiindex(
-    existing_snapshots: pd.MultiIndex,
-    new_timesteps: pd.Index,
-    period: int,
-) -> pd.MultiIndex:
-    if not isinstance(existing_snapshots, pd.MultiIndex):
-        raise TypeError("existing_snapshots must be a MultiIndex")
-
-    if list(existing_snapshots.names) != ["period", "timestep"]:
-        raise ValueError(
-            f"existing_snapshots must have levels ['period', 'timestep'], "
-            f"but has {existing_snapshots.names}"
-        )
-
-    if isinstance(new_timesteps, pd.MultiIndex):
-        raise TypeError("new_timesteps must be a single-level Index, not a MultiIndex")
-
-    new_snapshots = pd.MultiIndex.from_product(
-        [[period], new_timesteps], names=["period", "timestep"]
-    )
-
-    combined = pd.MultiIndex.from_tuples(
-        list(existing_snapshots) + list(new_snapshots), names=["period", "timestep"]
-    )
-
-    return combined
 
 
 def concatenate_network_with_previous(
@@ -442,6 +409,10 @@ def main(
     params,
     current_horizon: int,
 ) -> pypsa.Network:
+    logger.warning(
+        "Running perfect foresight is not properly tested and may not work as expected. "
+        "Use at your own risk!"
+    )
     is_first_horizon = current_horizon == params.horizons[0]
 
     add_build_year_to_new_assets(n, current_horizon)

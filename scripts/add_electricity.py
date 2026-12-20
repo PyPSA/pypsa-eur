@@ -18,7 +18,9 @@ Carriers in `electricity.extendable_carriers` are added with zero initial
 capacity. Storage is either a `StorageUnit` whose energy-to-power ratio is
 fixed by `electricity.max_hours` (one investment variable) or a `Store` on an
 extra bus with separate charging and discharging links (three investment
-variables).
+variables). In sector-coupled models, conventional power plants with fuels
+tracked by the sector model and hydrogen storage are skipped, because
+[prepare_sector_network][] adds them itself.
 
 !!! note "Called from compose_network"
     This module has no Snakemake rule of its own. Its `main` function is
@@ -38,15 +40,24 @@ import xarray as xr
 from pypsa.clustering.spatial import DEFAULT_ONE_PORT_STRATEGIES, normed_or_uniform
 
 from scripts._helpers import (
-    PYPSA_V1,
     rename_techs,
     update_p_nom_max,
 )
 
-if PYPSA_V1:
-    pypsa.options.params.add.return_names = True
+pypsa.options.params.add.return_names = True
 
-STORE_LOOKUP = {
+SECTOR_CARRIERS = {
+    "OCGT",
+    "CCGT",
+    "oil",
+    "coal",
+    "lignite",
+    "biomass",
+    "waste",
+    "H2",
+}
+
+STORE_LOOKUP: dict[str, dict[str, str | float]] = {
     "battery": {
         "store": "battery storage",
         "bicharger": "battery inverter",
@@ -98,8 +109,6 @@ STORE_LOOKUP = {
     },
 }
 
-idx = pd.IndexSlice
-
 logger = logging.getLogger(__name__)
 
 
@@ -124,41 +133,7 @@ def flatten(t: Iterable[Any]) -> str:
     return " ".join(map(str, t))
 
 
-def calculate_annuity(n: float, r: float | pd.Series) -> float | pd.Series:
-    """
-    Calculate the annuity factor for an asset with lifetime n years and discount rate r.
-
-    The annuity factor is used to calculate the annual payment required to pay off a loan
-    over n years at interest rate r. For example, annuity(20, 0.05) * 20 = 1.6.
-
-    Parameters
-    ----------
-    n : float
-        Lifetime of the asset in years
-    r : float | pd.Series
-        Discount rate (interest rate). Can be a single float or a pandas Series of rates.
-
-    Returns
-    -------
-    float | pd.Series
-        Annuity factor. Returns a float if r is float, or pd.Series if r is pd.Series.
-
-    Examples
-    --------
-    >>> calculate_annuity(20, 0.05)
-    0.08024258718774728
-    """
-    if isinstance(r, pd.Series):
-        return pd.Series(1 / n, index=r.index).where(
-            r == 0, r / (1.0 - 1.0 / (1.0 + r) ** n)
-        )
-    elif r > 0:
-        return r / (1.0 - 1.0 / (1.0 + r) ** n)
-    else:
-        return 1 / n
-
-
-def add_missing_carriers(n, carriers):
+def add_missing_carriers(n: pypsa.Network, carriers: Iterable[str]) -> None:
     """
     Function to add missing carriers to the network without raising errors.
     """
@@ -167,7 +142,7 @@ def add_missing_carriers(n, carriers):
         n.add("Carrier", missing_carriers)
 
 
-def sanitize_carriers(n, config):
+def sanitize_carriers(n: pypsa.Network, nice_names: dict, tech_colors: dict) -> None:
     """
     Sanitize the carrier information in a PyPSA Network object.
 
@@ -179,9 +154,10 @@ def sanitize_carriers(n, config):
     ----------
     n : pypsa.Network
         A PyPSA Network object that represents an electrical power system.
-    config : dict
-        A dictionary containing configuration information, specifically the
-        "plotting" key with "nice_names" and "tech_colors" keys for carriers.
+    nice_names : dict
+        Display names of carriers.
+    tech_colors : dict
+        Colors of carriers.
 
     Returns
     -------
@@ -199,16 +175,11 @@ def sanitize_carriers(n, config):
             add_missing_carriers(n, c.static.carrier)
 
     carrier_i = n.carriers.index
-    nice_names = (
-        pd.Series(config["plotting"]["nice_names"])
-        .reindex(carrier_i)
-        .fillna(carrier_i.to_series())
-    )
+    nice_names = pd.Series(nice_names).reindex(carrier_i).fillna(carrier_i.to_series())
     n.carriers["nice_name"] = n.carriers.nice_name.where(
         n.carriers.nice_name != "", nice_names
     )
 
-    tech_colors = config["plotting"]["tech_colors"]
     colors = pd.Series(tech_colors).reindex(carrier_i)
     # try to fill missing colors with tech_colors after renaming
     missing_colors_i = colors[colors.isna()].index
@@ -219,7 +190,7 @@ def sanitize_carriers(n, config):
     n.carriers["color"] = n.carriers.color.where(n.carriers.color != "", colors)
 
 
-def sanitize_locations(n):
+def sanitize_locations(n: pypsa.Network) -> None:
     if "location" in n.buses.columns:
         n.buses["x"] = n.buses.x.where(n.buses.x != 0, n.buses.location.map(n.buses.x))
         n.buses["y"] = n.buses.y.where(n.buses.y != 0, n.buses.location.map(n.buses.y))
@@ -256,7 +227,9 @@ def estimate_efficiency(df: pd.DataFrame, config: dict) -> pd.Series:
     return eta * (1 - age.clip(lower=0) * config["degradation_rate"])
 
 
-def add_co2_emissions(n, costs, carriers):
+def add_co2_emissions(
+    n: pypsa.Network, costs: pd.DataFrame, carriers: list[str]
+) -> None:
     """
     Add CO2 emissions to the network's carriers attribute.
     """
@@ -583,9 +556,9 @@ def attach_conventional_generators(
     renewable_carriers: set,
     conventional_params: dict,
     conventional_inputs: dict,
-    unit_commitment: pd.DataFrame = None,
-    fuel_price: pd.DataFrame = None,
-):
+    unit_commitment: pd.DataFrame | None = None,
+    fuel_price: pd.DataFrame | None = None,
+) -> None:
     """
     Attach conventional generators to the network.
 
@@ -745,7 +718,7 @@ def attach_hydro(
     hydro_capacities: str,
     carriers: list,
     **params,
-):
+) -> None:
     """
     Attach hydro generators and storage units to the network.
 
@@ -819,7 +792,7 @@ def attach_hydro(
     if "PHS" in carriers and not phs.empty:
         # fill missing max hours to params value and
         # assume no natural inflow due to lack of data
-        max_hours = params.get("PHS_max_hours", 6)
+        max_hours = params["PHS_max_hours"]
         phs = phs.replace({"max_hours": {0: max_hours, np.nan: max_hours}})
         n.add(
             "StorageUnit",
@@ -835,7 +808,7 @@ def attach_hydro(
         )
 
     if "hydro" in carriers and not hydro.empty:
-        hydro_max_hours = params.get("hydro_max_hours")
+        hydro_max_hours = params["hydro_max_hours"]
 
         assert hydro_capacities is not None, "No path for hydro capacities given."
 
@@ -843,45 +816,36 @@ def attach_hydro(
             hydro_capacities, comment="#", na_values="-", index_col=0
         )
         e_target = hydro_stats["E_store[TWh]"].clip(lower=0.2) * 1e6
-        e_installed = hydro.eval("p_nom * max_hours").groupby(hydro.country).sum()
-        e_missing = e_target - e_installed
-        missing_mh_i = hydro.query("max_hours.isnull() or max_hours == 0").index
-        # some countries may have missing storage capacity but only one plant
-        # which needs to be scaled to the target storage capacity
-        missing_mh_single_i = hydro.index[
-            ~hydro.country.duplicated() & hydro.country.isin(e_missing.dropna().index)
-        ]
-        missing_mh_i = missing_mh_i.union(missing_mh_single_i)
+        listed_max_hours = hydro.max_hours.fillna(0)
 
         if hydro_max_hours == "energy_capacity_totals_by_country":
+            # spread the storage missing from the plant data over all units by p_nom,
+            # since plants with and without listed storage are aggregated per bus
             # watch out some p_nom values like IE's are totally underrepresented
-            max_hours_country = (
-                e_missing / hydro.loc[missing_mh_i].groupby("country").p_nom.sum()
-            )
+            e_listed = (hydro.p_nom * listed_max_hours).groupby(hydro.country).sum()
+            e_missing = (e_target - e_listed).clip(lower=0)
+            max_hours_country = e_missing / hydro.groupby("country").p_nom.sum()
+            hydro_max_hours = listed_max_hours + hydro.country.map(max_hours_country)
 
         elif hydro_max_hours == "estimate_by_large_installations":
-            max_hours_country = (
-                hydro_stats["E_store[TWh]"] * 1e3 / hydro_stats["p_nom_discharge[GW]"]
-            )
+            max_hours_country = e_target / (hydro_stats["p_nom_discharge[GW]"] * 1e3)
+            hydro_max_hours = hydro.country.map(max_hours_country)
         else:
             raise ValueError(f"Unknown hydro_max_hours method: {hydro_max_hours}")
-
-        max_hours_country.clip(0, inplace=True)
 
         missing_countries = pd.Index(hydro["country"].unique()).difference(
             max_hours_country.dropna().index
         )
         if not missing_countries.empty:
             logger.warning(
-                f"Assuming max_hours=6 for hydro reservoirs in the countries: {', '.join(missing_countries)}"
+                f"No hydro storage totals for {', '.join(missing_countries)}; keeping listed max_hours or assuming max_hours=6."
             )
-        hydro_max_hours = hydro.max_hours.where(
-            (hydro.max_hours > 0) & ~hydro.index.isin(missing_mh_single_i),
-            hydro.country.map(max_hours_country),
+        hydro_max_hours = hydro_max_hours.fillna(
+            listed_max_hours.where(listed_max_hours > 0)
         ).fillna(6)
 
-        if params.get("flatten_dispatch", False):
-            buffer = params.get("flatten_dispatch_buffer", 0.2)
+        if params["flatten_dispatch"]:
+            buffer = params["flatten_dispatch_buffer"]
             average_capacity_factor = inflow_t[hydro.index].mean() / hydro["p_nom"]
             p_max_pu = (average_capacity_factor + buffer).clip(upper=1)
         else:
@@ -898,7 +862,9 @@ def attach_hydro(
             marginal_cost=costs.at["hydro", "marginal_cost"],
             p_max_pu=p_max_pu,  # dispatch
             p_min_pu=0.0,  # store
-            efficiency_dispatch=costs.at["hydro", "efficiency"],
+            # inflow is scaled to EIA generation, which is net generation
+            # including turbine losses
+            efficiency_dispatch=1.0,
             efficiency_store=0.0,
             cyclic_state_of_charge=True,
             inflow=inflow_t.loc[:, hydro.index],
@@ -948,9 +914,9 @@ def estimate_renewable_capacities(
     n: pypsa.Network,
     year: int,
     tech_map: dict,
-    expansion_limit: bool,
+    expansion_limit: float | bool,
     countries: list,
-):
+) -> None:
     """
     Estimate a different between renewable capacities in the network and
     reported country totals from IRENASTAT dataset. Distribute the difference
@@ -1011,7 +977,7 @@ def estimate_renewable_capacities(
             )
 
 
-def get_available_storage_carriers(carriers):
+def get_available_storage_carriers(carriers: list[str]) -> list[str]:
     """
     Filter and register available storage carriers from a given list.
     """
@@ -1033,10 +999,10 @@ def get_available_storage_carriers(carriers):
 def attach_storageunits(
     n: pypsa.Network,
     costs: pd.DataFrame,
-    buses_i: list,
+    buses_i: pd.Index,
     extendable_carriers: list,
     max_hours: dict,
-):
+) -> None:
     """
     Attach storage units to the network.
 
@@ -1110,9 +1076,9 @@ def attach_storageunits(
 def attach_stores(
     n: pypsa.Network,
     costs: pd.DataFrame,
-    buses_i: list,
+    buses_i: pd.Index,
     extendable_carriers: list,
-):
+) -> None:
     """
     Attach stores to the network.
 
@@ -1229,7 +1195,7 @@ def main(
     landfall_lengths = {
         tech: settings["landfall_length"]
         for tech, settings in params.renewable.items()
-        if "landfall_length" in settings.keys()
+        if "landfall_length" in settings
     }
 
     if inputs.powerplants:
@@ -1262,6 +1228,16 @@ def main(
     renewable_carriers = set(params.electricity["renewable_carriers"])
     extendable_carriers = params.electricity["extendable_carriers"]
     conventional_carriers = params.electricity["conventional_carriers"]
+    if params.sector["enabled"]:
+        # with myopic or perfect foresight, add_existing_baseyear adds nuclear as links
+        sector_carriers = SECTOR_CARRIERS | (
+            {"nuclear"} if foresight != "overnight" else set()
+        )
+        conventional_carriers = sorted(set(conventional_carriers) - sector_carriers)
+        extendable_carriers = {
+            c: sorted(set(carriers) - sector_carriers)
+            for c, carriers in extendable_carriers.items()
+        }
     conventional_inputs = {
         k: v for k, v in inputs.items() if k.startswith("conventional_")
     }
@@ -1275,7 +1251,7 @@ def main(
         fuel_price = pd.read_csv(
             inputs.fuel_price, index_col=0, header=0, parse_dates=True
         )
-        fuel_price = fuel_price.reindex(n.snapshots).ffill()
+        fuel_price = fuel_price.reindex(n.snapshots, method="ffill")
     else:
         fuel_price = None
 
@@ -1304,7 +1280,7 @@ def main(
 
     if "hydro" in renewable_carriers:
         p = params.renewable["hydro"].copy()
-        carriers = p.pop("carriers", [])
+        carriers = p.pop("carriers")
         attach_hydro(
             n,
             costs,
@@ -1324,6 +1300,7 @@ def main(
             )
         else:
             tech_map = estimate_renewable_caps["technology_mapping"]
+            tech_map = {k: v for k, v in tech_map.items() if v in renewable_carriers}
             expansion_limit = estimate_renewable_caps["expansion_limit"]
             year = estimate_renewable_caps["year"]
 
