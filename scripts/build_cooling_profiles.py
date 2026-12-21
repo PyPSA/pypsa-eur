@@ -29,6 +29,7 @@ from typing import Any
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import scipy.sparse as sp
 import xarray as xr
 
 from scripts._helpers import (
@@ -81,9 +82,17 @@ def region_thresholds(
     return pd.Series(values, index=regions, dtype=float)
 
 
+def population_weights(indicator_matrix: Any, population: np.ndarray) -> sp.csr_matrix:
+    """
+    Aggregation weights (regions x cells) that give each grid cell its own
+    population, so that regional sums do not grow with the number of cells.
+    """
+    return sp.csr_matrix(indicator_matrix.multiply(population))
+
+
 def aggregate_cooling_degree_hours(
     cutout: Any,
-    matrix: np.ndarray,
+    matrix: sp.csr_matrix,
     thresholds: pd.Series,
     **kwargs: Any,
 ) -> pd.DataFrame:
@@ -100,7 +109,7 @@ def aggregate_cooling_degree_hours(
     ----------
     cutout : atlite.Cutout
         Weather cutout with ``temperature``.
-    matrix : np.ndarray
+    matrix : scipy.sparse.csr_matrix
         Aggregation weights with one row per region in the order of
         ``thresholds`` and one column per grid cell.
     thresholds : pd.Series
@@ -179,7 +188,7 @@ if __name__ == "__main__":
     pop_layout = xr.open_dataarray(snakemake.input.pop_layout)
 
     stacked_pop = pop_layout.stack(spatial=("y", "x"))
-    M = I.T.dot(np.diag(I.dot(stacked_pop)))
+    M = population_weights(I, stacked_pop.values)
 
     cooling_demand = {}
     for sector in params["threshold"]:
@@ -191,7 +200,7 @@ if __name__ == "__main__":
         )
         cooling_degree_hours = aggregate_cooling_degree_hours(
             cutout,
-            np.asarray(M.T),
+            M,
             thresholds,
             dask_kwargs=dask_kwargs,
             show_progress=False,
