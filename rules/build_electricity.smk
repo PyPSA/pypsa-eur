@@ -61,6 +61,98 @@ rule build_powerplants:
         scripts("build_powerplants.py")
 
 
+def conventional_availability_profiles_years(w):
+    """Calendar years of outage data: the `typical` periods, or the modelled years."""
+    from scripts.build_conventional_availability_profiles import (
+        reference_years,
+        snapshot_years,
+    )
+
+    cfg = config_provider("conventional", "availability_profile")(w)
+    if cfg["method"] == "historical" and cfg["historical"]["year"] is not None:
+        years = [cfg["historical"]["year"]]
+    elif cfg["method"] == "historical":
+        years = snapshot_years(
+            config_provider("snapshots")(w),
+            config_provider("enable", "drop_leap_day")(w),
+        )
+    else:
+        years = reference_years(cfg["typical"])
+    missing = sorted(set(years) - set(ENTSOE_ARCHIVE_YEARS))
+    for name, data in [
+        ("entsoe_unavailability", ENTSOE_UNAVAILABILITY_DATA),
+        ("entsoe_actual_generation", ENTSOE_ACTUAL_GENERATION_DATA),
+    ]:
+        if data["source"] == "archive" and missing:
+            raise ValueError(
+                f"Outage data for {missing} is requested, but the {name} archive "
+                f"covers {ENTSOE_ARCHIVE_YEARS[0]}-"
+                f"{ENTSOE_ARCHIVE_YEARS[-1]}. "
+                f"Use `data: {name}: source: build`."
+            )
+    return years
+
+
+def static_availability(w):
+    """Static `p_max_pu` tables of the carriers, used to check reporting completeness."""
+    carriers = config_provider("conventional", "availability_profile", "carriers")(w)
+    tables = {}
+    for carrier in carriers:
+        fn = config_provider("conventional", carrier, "p_max_pu", default="")(w)
+        if str(fn).startswith("data/"):
+            tables[carrier] = fn
+    return tables
+
+
+def input_conventional_availability_profiles(w):
+    cfg = config_provider("conventional", "availability_profile")(w)
+    countries = config_provider("countries")(w)
+    if "archive" in [
+        ENTSOE_UNAVAILABILITY_DATA["source"],
+        ENTSOE_ACTUAL_GENERATION_DATA["source"],
+    ]:
+        countries = [c for c in countries if c in ENTSOE_ARCHIVE_COUNTRIES]
+    years = conventional_availability_profiles_years(w)
+    folder = ENTSOE_UNAVAILABILITY_DATA["folder"]
+    files = {
+        kind: [f"{folder}/{c}/{y}_{kind}.csv" for c in countries for y in years]
+        for kind in ["outages", "capacity"]
+    }
+    files["generation"] = [
+        f"{ENTSOE_ACTUAL_GENERATION_DATA['folder']}/{c}/{y}.csv"
+        for c in countries
+        for y in years
+    ]
+    files["static"] = list(static_availability(w).values())
+    if cfg["method"] == "historical":
+        files["powerplants"] = resources("powerplants.csv")
+    return files
+
+
+rule build_conventional_availability_profiles:
+    """Builds the availability of conventional generators from outages reported to ENTSO-E."""
+    input:
+        unpack(input_conventional_availability_profiles),
+    output:
+        resources("conventional_availability_profiles.csv"),
+    log:
+        logs("build_conventional_availability_profiles.log"),
+    benchmark:
+        benchmarks("build_conventional_availability_profiles")
+    threads: 1
+    resources:
+        mem_mb=8000,
+    params:
+        availability_profile=config_provider("conventional", "availability_profile"),
+        countries=config_provider("countries"),
+        years=conventional_availability_profiles_years,
+        snapshots=config_provider("snapshots"),
+        drop_leap_day=config_provider("enable", "drop_leap_day"),
+        static=static_availability,
+    script:
+        scripts("build_conventional_availability_profiles.py")
+
+
 def input_base_network(w):
     base_network = config_provider("electricity", "base_network")(w)
     source = config_provider("data", "osm", "source")(w)
@@ -860,13 +952,18 @@ def input_conventional(w):
         *config_provider("electricity", "conventional_carriers")(w),
         *config_provider("electricity", "extendable_carriers", "Generator")(w),
     ]
-    return {
+    inputs = {
         f"conventional_{carrier}_{attr}": fn
         for carrier, d in config_provider("conventional", default={})(w).items()
         if carrier in carriers
         for attr, fn in d.items()
         if str(fn).startswith("data/")
     }
+    if config_provider("conventional", "availability_profile", "enable")(w):
+        inputs["conventional_availability_profiles"] = resources(
+            "conventional_availability_profiles.csv"
+        )
+    return inputs
 
 
 rule clean_osm_data:

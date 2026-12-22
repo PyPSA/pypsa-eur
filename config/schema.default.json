@@ -833,6 +833,104 @@
           "minimum": 1,
           "type": "integer"
         },
+        "availability_profile": {
+          "description": "Configuration for `conventional.availability_profile` settings.",
+          "properties": {
+            "enable": {
+              "default": false,
+              "description": "Derive time-varying availability (`p_max_pu`) of conventional generators and links from outages reported on the ENTSO-E Transparency Platform (unavailability of production and generation units, 15.1.A-D), instead of the static values under `conventional: <carrier>: p_max_pu`. Applies to electricity-only and sector-coupled networks and to all foresight modes.",
+              "type": "boolean"
+            },
+            "carriers": {
+              "description": "Carriers whose availability is derived from outages, e.g. `nuclear`, `CCGT`, `OCGT`, `coal`, `lignite`, `oil` or `biomass`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "outage_types": {
+              "description": "Outage types that reduce availability: planned maintenance and/or forced (unplanned) outages.",
+              "items": {
+                "enum": [
+                  "planned",
+                  "forced"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "method": {
+              "default": "typical",
+              "description": "'typical' averages each country's availability per calendar month over the periods under `typical` and applies it to any modelled year, the same profile for all generators of a country. 'historical' applies the hourly outages of the modelled snapshots themselves (or of `historical: year`), per power plant where it maps to an ENTSO-E unit, per bus with such plants and per country otherwise; the replayed year must lie within the years with outage data. See the documentation of `build_conventional_availability_profiles` for a comparison.",
+              "enum": [
+                "typical",
+                "historical"
+              ],
+              "type": "string"
+            },
+            "typical": {
+              "description": "Configuration for `conventional.availability_profile.typical` settings.",
+              "properties": {
+                "include": {
+                  "description": "Calendar years (`YYYY`) or months (`YYYY-MM`) of outage data to average over, independent of the modelled snapshots. Empty uses 2015 (start of the ENTSO-E Transparency Platform) to 2025 (last complete year of the archived data).",
+                  "items": {
+                    "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "exclude": {
+                  "description": "Calendar years (`YYYY`) or months (`YYYY-MM`) of outage data to leave out; takes precedence over `include`.",
+                  "items": {
+                    "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "historical": {
+              "description": "Configuration for `conventional.availability_profile.historical` settings.",
+              "properties": {
+                "year": {
+                  "anyOf": [
+                    {
+                      "minimum": 2015,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Year whose outages are replayed at the same month, day and hour as each snapshot (e.g. 2022 outages on 2013 weather). null uses the years of the snapshots themselves."
+                }
+              }
+            },
+            "min_coverage": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": 0.5,
+              "description": "Reporting on the Transparency Platform is incomplete in some countries and years (e.g. Slovak nuclear only from 2021), and an unreported outage reads as availability. Where the carrier has a static `p_max_pu` table (IAEA PRIS energy availability factors for nuclear), a country-year is used only if the output lost to reported outages is at least this share of the loss the table implies, (1 - availability from outages) / (1 - table value). Country-years without any reported outage are never used. null skips the comparison."
+            },
+            "fallback": {
+              "default": "median",
+              "description": "Availability for countries without usable outage data: 'median' takes the median over the countries with data (per calendar month, or per hour for 'historical'); 'static' keeps the values under `conventional: <carrier>: p_max_pu`.",
+              "enum": [
+                "median",
+                "static"
+              ],
+              "type": "string"
+            }
+          }
+        },
         "nuclear": {
           "additionalProperties": {
             "anyOf": [
@@ -1613,6 +1711,46 @@
           }
         },
         "entsoe_electricity_demand": {
+          "description": "Configuration for a single data source.",
+          "properties": {
+            "source": {
+              "default": "archive",
+              "description": "Source of the data. 'archive' retrieves pre-built data, 'primary' retrieves from primary source.",
+              "enum": [
+                "archive",
+                "primary",
+                "build"
+              ],
+              "type": "string"
+            },
+            "version": {
+              "default": "latest",
+              "description": "Version of the data to use. Uses the specific 'version' for the selected 'source' or the dataset tagged 'latest' for this source.",
+              "type": "string"
+            }
+          }
+        },
+        "entsoe_unavailability": {
+          "description": "Configuration for a single data source.",
+          "properties": {
+            "source": {
+              "default": "archive",
+              "description": "Source of the data. 'archive' retrieves pre-built data, 'primary' retrieves from primary source.",
+              "enum": [
+                "archive",
+                "primary",
+                "build"
+              ],
+              "type": "string"
+            },
+            "version": {
+              "default": "latest",
+              "description": "Version of the data to use. Uses the specific 'version' for the selected 'source' or the dataset tagged 'latest' for this source.",
+              "type": "string"
+            }
+          }
+        },
+        "entsoe_actual_generation": {
           "description": "Configuration for a single data source.",
           "properties": {
             "source": {
@@ -7197,6 +7335,104 @@
         }
       }
     },
+    "_AvailabilityProfileConfig": {
+      "description": "Configuration for `conventional.availability_profile` settings.",
+      "properties": {
+        "enable": {
+          "default": false,
+          "description": "Derive time-varying availability (`p_max_pu`) of conventional generators and links from outages reported on the ENTSO-E Transparency Platform (unavailability of production and generation units, 15.1.A-D), instead of the static values under `conventional: <carrier>: p_max_pu`. Applies to electricity-only and sector-coupled networks and to all foresight modes.",
+          "type": "boolean"
+        },
+        "carriers": {
+          "description": "Carriers whose availability is derived from outages, e.g. `nuclear`, `CCGT`, `OCGT`, `coal`, `lignite`, `oil` or `biomass`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "outage_types": {
+          "description": "Outage types that reduce availability: planned maintenance and/or forced (unplanned) outages.",
+          "items": {
+            "enum": [
+              "planned",
+              "forced"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "method": {
+          "default": "typical",
+          "description": "'typical' averages each country's availability per calendar month over the periods under `typical` and applies it to any modelled year, the same profile for all generators of a country. 'historical' applies the hourly outages of the modelled snapshots themselves (or of `historical: year`), per power plant where it maps to an ENTSO-E unit, per bus with such plants and per country otherwise; the replayed year must lie within the years with outage data. See the documentation of `build_conventional_availability_profiles` for a comparison.",
+          "enum": [
+            "typical",
+            "historical"
+          ],
+          "type": "string"
+        },
+        "typical": {
+          "description": "Configuration for `conventional.availability_profile.typical` settings.",
+          "properties": {
+            "include": {
+              "description": "Calendar years (`YYYY`) or months (`YYYY-MM`) of outage data to average over, independent of the modelled snapshots. Empty uses 2015 (start of the ENTSO-E Transparency Platform) to 2025 (last complete year of the archived data).",
+              "items": {
+                "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "exclude": {
+              "description": "Calendar years (`YYYY`) or months (`YYYY-MM`) of outage data to leave out; takes precedence over `include`.",
+              "items": {
+                "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        },
+        "historical": {
+          "description": "Configuration for `conventional.availability_profile.historical` settings.",
+          "properties": {
+            "year": {
+              "anyOf": [
+                {
+                  "minimum": 2015,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Year whose outages are replayed at the same month, day and hour as each snapshot (e.g. 2022 outages on 2013 weather). null uses the years of the snapshots themselves."
+            }
+          }
+        },
+        "min_coverage": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0.5,
+          "description": "Reporting on the Transparency Platform is incomplete in some countries and years (e.g. Slovak nuclear only from 2021), and an unreported outage reads as availability. Where the carrier has a static `p_max_pu` table (IAEA PRIS energy availability factors for nuclear), a country-year is used only if the output lost to reported outages is at least this share of the loss the table implies, (1 - availability from outages) / (1 - table value). Country-years without any reported outage are never used. null skips the comparison."
+        },
+        "fallback": {
+          "default": "median",
+          "description": "Availability for countries without usable outage data: 'median' takes the median over the countries with data (per calendar month, or per hour for 'historical'); 'static' keeps the values under `conventional: <carrier>: p_max_pu`.",
+          "enum": [
+            "median",
+            "static"
+          ],
+          "type": "string"
+        }
+      }
+    },
     "_BalanceMapCarrierConfig": {
       "description": "Style settings for a single carrier of `plotting.balance_map`.",
       "properties": {
@@ -8733,6 +8969,24 @@
             "type": "string"
           },
           "type": "array"
+        }
+      }
+    },
+    "_HistoricalConfig": {
+      "description": "Configuration for `conventional.availability_profile.historical` settings.",
+      "properties": {
+        "year": {
+          "anyOf": [
+            {
+              "minimum": 2015,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Year whose outages are replayed at the same month, day and hour as each snapshot (e.g. 2022 outages on 2013 weather). null uses the years of the snapshots themselves."
         }
       }
     },
@@ -10559,6 +10813,27 @@
               "type": "number"
             }
           }
+        }
+      }
+    },
+    "_TypicalConfig": {
+      "description": "Configuration for `conventional.availability_profile.typical` settings.",
+      "properties": {
+        "include": {
+          "description": "Calendar years (`YYYY`) or months (`YYYY-MM`) of outage data to average over, independent of the modelled snapshots. Empty uses 2015 (start of the ENTSO-E Transparency Platform) to 2025 (last complete year of the archived data).",
+          "items": {
+            "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "exclude": {
+          "description": "Calendar years (`YYYY`) or months (`YYYY-MM`) of outage data to leave out; takes precedence over `include`.",
+          "items": {
+            "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$",
+            "type": "string"
+          },
+          "type": "array"
         }
       }
     },
@@ -12631,6 +12906,104 @@
           "description": "Monthly rolling mean window for fossil fuel prices smoothing.",
           "minimum": 1,
           "type": "integer"
+        },
+        "availability_profile": {
+          "description": "Configuration for `conventional.availability_profile` settings.",
+          "properties": {
+            "enable": {
+              "default": false,
+              "description": "Derive time-varying availability (`p_max_pu`) of conventional generators and links from outages reported on the ENTSO-E Transparency Platform (unavailability of production and generation units, 15.1.A-D), instead of the static values under `conventional: <carrier>: p_max_pu`. Applies to electricity-only and sector-coupled networks and to all foresight modes.",
+              "type": "boolean"
+            },
+            "carriers": {
+              "description": "Carriers whose availability is derived from outages, e.g. `nuclear`, `CCGT`, `OCGT`, `coal`, `lignite`, `oil` or `biomass`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "outage_types": {
+              "description": "Outage types that reduce availability: planned maintenance and/or forced (unplanned) outages.",
+              "items": {
+                "enum": [
+                  "planned",
+                  "forced"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "method": {
+              "default": "typical",
+              "description": "'typical' averages each country's availability per calendar month over the periods under `typical` and applies it to any modelled year, the same profile for all generators of a country. 'historical' applies the hourly outages of the modelled snapshots themselves (or of `historical: year`), per power plant where it maps to an ENTSO-E unit, per bus with such plants and per country otherwise; the replayed year must lie within the years with outage data. See the documentation of `build_conventional_availability_profiles` for a comparison.",
+              "enum": [
+                "typical",
+                "historical"
+              ],
+              "type": "string"
+            },
+            "typical": {
+              "description": "Configuration for `conventional.availability_profile.typical` settings.",
+              "properties": {
+                "include": {
+                  "description": "Calendar years (`YYYY`) or months (`YYYY-MM`) of outage data to average over, independent of the modelled snapshots. Empty uses 2015 (start of the ENTSO-E Transparency Platform) to 2025 (last complete year of the archived data).",
+                  "items": {
+                    "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "exclude": {
+                  "description": "Calendar years (`YYYY`) or months (`YYYY-MM`) of outage data to leave out; takes precedence over `include`.",
+                  "items": {
+                    "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "historical": {
+              "description": "Configuration for `conventional.availability_profile.historical` settings.",
+              "properties": {
+                "year": {
+                  "anyOf": [
+                    {
+                      "minimum": 2015,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Year whose outages are replayed at the same month, day and hour as each snapshot (e.g. 2022 outages on 2013 weather). null uses the years of the snapshots themselves."
+                }
+              }
+            },
+            "min_coverage": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": 0.5,
+              "description": "Reporting on the Transparency Platform is incomplete in some countries and years (e.g. Slovak nuclear only from 2021), and an unreported outage reads as availability. Where the carrier has a static `p_max_pu` table (IAEA PRIS energy availability factors for nuclear), a country-year is used only if the output lost to reported outages is at least this share of the loss the table implies, (1 - availability from outages) / (1 - table value). Country-years without any reported outage are never used. null skips the comparison."
+            },
+            "fallback": {
+              "default": "median",
+              "description": "Availability for countries without usable outage data: 'median' takes the median over the countries with data (per calendar month, or per hour for 'historical'); 'static' keeps the values under `conventional: <carrier>: p_max_pu`.",
+              "enum": [
+                "median",
+                "static"
+              ],
+              "type": "string"
+            }
+          }
         },
         "nuclear": {
           "additionalProperties": {
@@ -16296,6 +16669,46 @@
           }
         },
         "entsoe_electricity_demand": {
+          "description": "Configuration for a single data source.",
+          "properties": {
+            "source": {
+              "default": "archive",
+              "description": "Source of the data. 'archive' retrieves pre-built data, 'primary' retrieves from primary source.",
+              "enum": [
+                "archive",
+                "primary",
+                "build"
+              ],
+              "type": "string"
+            },
+            "version": {
+              "default": "latest",
+              "description": "Version of the data to use. Uses the specific 'version' for the selected 'source' or the dataset tagged 'latest' for this source.",
+              "type": "string"
+            }
+          }
+        },
+        "entsoe_unavailability": {
+          "description": "Configuration for a single data source.",
+          "properties": {
+            "source": {
+              "default": "archive",
+              "description": "Source of the data. 'archive' retrieves pre-built data, 'primary' retrieves from primary source.",
+              "enum": [
+                "archive",
+                "primary",
+                "build"
+              ],
+              "type": "string"
+            },
+            "version": {
+              "default": "latest",
+              "description": "Version of the data to use. Uses the specific 'version' for the selected 'source' or the dataset tagged 'latest' for this source.",
+              "type": "string"
+            }
+          }
+        },
+        "entsoe_actual_generation": {
           "description": "Configuration for a single data source.",
           "properties": {
             "source": {
