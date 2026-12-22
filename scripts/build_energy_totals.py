@@ -762,8 +762,6 @@ def build_energy_totals(
         )
         df.loc["BA"] = df.loc["BA"].combine_first(ratio * df.loc["RS"]).values
 
-    fill_missing_cooling(df)
-
     return df
 
 
@@ -772,11 +770,13 @@ def fill_missing_cooling(df: pd.DataFrame) -> pd.DataFrame:
     Fill missing space cooling demand from the average share of space cooling
     in the sectoral electricity consumption.
 
-    Space cooling is only reported in JRC-IDEES (EU27). For countries and years
-    without data, the electricity used for space cooling is estimated as the
-    average share of space cooling in the residential or services electricity
-    consumption of the countries with data. Total (all fuels) space cooling is
-    derived with the average ratio of total to electric space cooling.
+    Space cooling is reported in JRC-IDEES (EU27) and, for residential, in the
+    Eurostat household balances. Years after the last reported value of a
+    country take that value. For countries without any data, the electricity
+    used for space cooling is estimated as the average share of space cooling
+    in the residential or services electricity consumption of the countries
+    with data. Total (all fuels) space cooling is derived with the average
+    ratio of total to electric space cooling.
 
     Parameters
     ----------
@@ -789,6 +789,9 @@ def fill_missing_cooling(df: pd.DataFrame) -> pd.DataFrame:
         Energy totals with filled space cooling columns.
     """
     for sector in ["residential", "services"]:
+        cooling = [f"electricity {sector} cooling", f"total {sector} cooling"]
+        df[cooling] = df.groupby(level="country")[cooling].ffill()
+
         electricity = df[f"electricity {sector}"].replace(0, np.nan)
         electric_cooling = df[f"electricity {sector} cooling"]
         total_cooling = df[f"total {sector} cooling"]
@@ -1138,6 +1141,7 @@ if __name__ == "__main__":
 
     energy = build_energy_totals(reference, eurostat, swiss, idees)
     update_residential_from_eurostat(energy, snakemake.input.eurostat_households)
+    fill_missing_cooling(energy)
     energy.loc[countries].to_csv(snakemake.output.energy_name)
 
     district_heat_share = build_district_heat_share(

@@ -82,6 +82,31 @@ def test_fill_missing_cooling():
     assert df.loc[("IT", 2019), "total residential cooling"] == 3.0
 
 
+def test_fill_missing_cooling_carries_last_reported_year():
+    index = pd.MultiIndex.from_product(
+        [["IT", "NO"], [2022, 2023]], names=["country", "year"]
+    )
+    df = pd.DataFrame(
+        {
+            "electricity residential": 10.0,
+            "electricity residential cooling": [1.0, np.nan, 0.05, np.nan],
+            "total residential cooling": [1.0, np.nan, 0.05, np.nan],
+            "electricity services": 10.0,
+            "electricity services cooling": [2.0, np.nan, np.nan, np.nan],
+            "total services cooling": [2.0, np.nan, np.nan, np.nan],
+        },
+        index=index,
+    )
+
+    fill_missing_cooling(df)
+
+    # last reported value is kept, not replaced by the average share
+    assert df.loc[("NO", 2023), "electricity residential cooling"] == 0.05
+    assert df.loc[("IT", 2023), "electricity services cooling"] == 2.0
+    # countries without any data still get the average share
+    assert df.loc[("NO", 2023), "electricity services cooling"] == pytest.approx(2.0)
+
+
 def test_add_cooling(tmp_path, snapshots):
     n = pypsa.Network()
     n.set_snapshots(snapshots)
