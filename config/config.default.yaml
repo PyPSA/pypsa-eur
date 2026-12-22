@@ -1654,6 +1654,9 @@ data:
   powerplants:
     source: archive
     version: latest
+  hydro_capacities:
+    source: primary
+    version: latest
   costs:
     source: archive
     version: latest

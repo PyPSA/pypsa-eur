@@ -37,7 +37,6 @@ path = [
     "data/district_heat_share.csv",
     "data/entsoegridkit/*",
     "data/heat_load_profile_BDEW.csv",
-    "data/hydro_capacities.csv",
     "data/links_p_nom.csv",
     "data/parameter_corrections.yaml",
     "data/retro/window_assumptions.csv",

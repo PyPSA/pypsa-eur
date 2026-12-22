@@ -464,6 +464,21 @@ if (POWERPLANTS_DATASET := dataset_version("powerplants"))["source"] in [
             copy2(input["powerplants"], output["powerplants"])
 
 
+if (HYDRO_CAPACITIES_DATASET := dataset_version("hydro_capacities"))["source"] in [
+    "primary",
+    "archive",
+]:
+
+    rule retrieve_hydro_capacities:
+        """Retrieves the energy storage capacity of hydro reservoirs per country."""
+        input:
+            csv=storage(HYDRO_CAPACITIES_DATASET["url"]),
+        output:
+            csv=f"{HYDRO_CAPACITIES_DATASET['folder']}/hydro_capacities.csv",
+        run:
+            copy2(input["csv"], output["csv"])
+
+
 if (SCIGRID_GAS_DATASET := dataset_version("scigrid_gas"))["source"] in [
     "primary",
     "archive",

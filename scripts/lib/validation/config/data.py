@@ -369,6 +369,10 @@ class DataConfig(BaseModel):
         default_factory=_DataSourceConfig,
         description="Powerplants data source configuration.",
     )
+    hydro_capacities: _DataSourceConfig = Field(
+        default_factory=lambda: _DataSourceConfig(source="primary"),
+        description="Energy storage capacity of hydro reservoirs per country, used by `renewable: hydro: hydro_max_hours`.",
+    )
     costs: _DataSourceConfig = Field(
         default_factory=_DataSourceConfig,
         description="Costs data source configuration.",
