@@ -20,6 +20,9 @@ from scripts.solve_network import (
     add_TES_charger_ratio_constraints,
     add_TES_energy_to_power_ratio_constraints,
     emission_stores,
+    get_observed_hydro_level,
+    prepare_network,
+    set_hydro_reservoir_level,
 )
 
 
@@ -347,3 +350,165 @@ def test_add_retrofit_gas_boiler_constraint_follows_heat_profile() -> None:
     assert status == "ok"
     boilers = n.links_t.p1[["A gas boiler", "A retrofitted H2 boiler"]].sum(axis=1)
     assert (-boilers).tolist() == pytest.approx([5.0, 10.0, 0.0, 0.0])
+
+
+@pytest.fixture(scope="function")
+def hydro_network() -> pypsa.Network:
+    """
+    Reservoirs with 1000 MWh (NO) and 21 MWh (ES) and a cyclic PHS unit.
+    """
+    n = pypsa.Network()
+    snapshots = pd.date_range("2013-01-01", periods=4, freq="h")
+    n.set_snapshots(snapshots)
+    buses = ["NO0 0", "ES0 0"]
+    n.add("Bus", buses, country=["NO", "ES"])
+    n.add(
+        "StorageUnit",
+        buses,
+        suffix=" hydro",
+        bus=buses,
+        carrier="hydro",
+        p_nom=[10.0, 3.0],
+        max_hours=[100.0, 7.0],
+        cyclic_state_of_charge=True,
+    )
+    n.add(
+        "StorageUnit",
+        "NO0 0 PHS",
+        bus="NO0 0",
+        carrier="PHS",
+        p_nom=5.0,
+        max_hours=6.0,
+        cyclic_state_of_charge=True,
+    )
+    return n
+
+
+@pytest.fixture(scope="function")
+def hydro_filling_levels(tmp_path) -> str:
+    """
+    Observed levels of NO on 1 January 2009-2013 (mean 0.7), none for ES.
+    """
+    fn = tmp_path / "hydro_filling_levels.csv"
+    pd.DataFrame(
+        {
+            "country": "NO",
+            "date": [f"{year}-01-01" for year in range(2009, 2014)],
+            "fill": [0.5, 0.6, 0.7, 0.8, 0.9],
+        }
+    ).to_csv(fn, index=False)
+    return str(fn)
+
+
+@pytest.mark.parametrize(
+    "day,expected",
+    [
+        ("2015-01-11", 0.6 - 3 / 7 * 0.2),  # interpolated
+        ("2015-01-01", 0.6),  # up to 7 days before the first value
+        ("2015-01-22", 0.4),  # up to 7 days after the last value
+        ("2014-12-31", float("nan")),  # no extrapolation beyond
+    ],
+)
+def test_get_observed_hydro_level_interpolates(day: str, expected: float) -> None:
+    filling_levels = pd.DataFrame(
+        {
+            "country": "NO",
+            "date": pd.to_datetime(["2015-01-08", "2015-01-15"]),
+            "fill": [0.6, 0.4],
+        }
+    )
+    level = get_observed_hydro_level(filling_levels, pd.Timestamp(day), exact=True)
+    assert level["NO"] == pytest.approx(expected, nan_ok=True)
+
+
+def test_get_observed_hydro_level_average_and_historical() -> None:
+    filling_levels = pd.DataFrame(
+        {
+            "country": "CH",
+            "date": pd.to_datetime([f"{year}-01-01" for year in range(2015, 2020)]),
+            "fill": [0.50, 0.51, 0.52, 0.53, 0.54],
+        }
+    )
+    day = pd.Timestamp("2016-01-01")
+    assert get_observed_hydro_level(filling_levels, day)["CH"] == pytest.approx(0.52)
+    level = get_observed_hydro_level(filling_levels, day, exact=True)
+    assert level["CH"] == pytest.approx(0.51)
+
+
+@pytest.mark.parametrize("investment_periods", [False, True])
+def test_set_hydro_reservoir_level_average(
+    hydro_network: pypsa.Network, hydro_filling_levels: str, investment_periods: bool
+) -> None:
+    if investment_periods:
+        hydro_network.set_investment_periods([2030, 2040])
+    hydro_level = {"initial": "average", "final": "initial", "fallback": 0.4}
+    set_hydro_reservoir_level(hydro_network, hydro_level, hydro_filling_levels)
+
+    # NO at the mean level, ES at the fallback, PHS unchanged
+    su = hydro_network.storage_units
+    assert su.state_of_charge_initial.to_dict() == pytest.approx(
+        {"NO0 0 hydro": 700.0, "ES0 0 hydro": 8.4, "NO0 0 PHS": 0.0}
+    )
+    assert su.cyclic_state_of_charge.to_dict() == {
+        "NO0 0 hydro": False,
+        "ES0 0 hydro": False,
+        "NO0 0 PHS": True,
+    }
+    soc_set = hydro_network.storage_units_t.state_of_charge_set
+    assert soc_set.loc[hydro_network.snapshots[-1]].to_dict() == pytest.approx(
+        {"NO0 0 hydro": 700.0, "ES0 0 hydro": 8.4}
+    )
+    assert soc_set.iloc[:-1].isna().all().all()
+
+
+def test_set_hydro_reservoir_level_historical_and_by_country(
+    hydro_network: pypsa.Network, hydro_filling_levels: str
+) -> None:
+    hydro_level = {"initial": "historical", "final": {"ES": 0.2}, "fallback": 0.4}
+    set_hydro_reservoir_level(hydro_network, hydro_level, hydro_filling_levels)
+
+    # NO at the level of 1 January 2013; only ES has a final level
+    su = hydro_network.storage_units
+    assert su.state_of_charge_initial["NO0 0 hydro"] == pytest.approx(900.0)
+    soc_set = hydro_network.storage_units_t.state_of_charge_set.iloc[-1]
+    assert soc_set.dropna().to_dict() == pytest.approx({"ES0 0 hydro": 4.2})
+
+    # no initial level for ES
+    hydro_level = {"initial": {"NO": 0.5}, "final": None, "fallback": 0.4}
+    with pytest.raises(ValueError, match="ES"):
+        set_hydro_reservoir_level(hydro_network, hydro_level, hydro_filling_levels)
+
+    # without inflow, NO cannot fill up from 50 % to 100 %
+    hydro_level = {"initial": 0.5, "final": {"NO": 1.0}, "fallback": 0.4}
+    with pytest.raises(ValueError, match="NO0 0 hydro"):
+        set_hydro_reservoir_level(hydro_network, hydro_level, hydro_filling_levels)
+
+
+def test_prepare_network_sets_hydro_level_with_rolling_horizon(
+    hydro_network: pypsa.Network, hydro_filling_levels: str
+) -> None:
+    prepare_network(
+        hydro_network,
+        config={"electricity": {"autarky": {"enable": False}}},
+        solve_opts={
+            "hydro_reservoir_level": {
+                "enable": True,
+                "initial": {"default": 0.5},
+                "final": "initial",
+                "fallback": 0.4,
+            }
+        },
+        foresight="overnight",
+        planning_horizons=None,
+        co2_sequestration_potential={},
+        rolling_horizon=True,
+        hydro_filling_levels=hydro_filling_levels,
+    )
+
+    # rolling horizon empties all storage units, then hydro reservoirs get their
+    # level; the final level is ignored
+    su = hydro_network.storage_units
+    assert su.state_of_charge_initial.to_dict() == pytest.approx(
+        {"NO0 0 hydro": 500.0, "ES0 0 hydro": 10.5, "NO0 0 PHS": 0.0}
+    )
+    assert hydro_network.storage_units_t.state_of_charge_set.isna().all().all()

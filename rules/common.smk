@@ -251,6 +251,13 @@ def input_custom_extra_functionality(w):
     return []
 
 
+def input_hydro_filling_levels(w):
+    if config_provider("solving", "options", "hydro_reservoir_level", "enable")(w):
+        folder = dataset_version("hydro_filling_levels")["folder"]
+        return f"{folder}/hydro_filling_levels.csv"
+    return []
+
+
 def input_custom_costs(w) -> list[str]:
     """Return the custom cost files as a list, empty if disabled."""
     fns = config_provider("costs", "custom_cost_fn")(w)
