@@ -21,7 +21,11 @@ from scripts.build_cop_profiles.air_conditioner_eer_approximator import (
     AirConditionerEerApproximator,
 )
 from scripts.build_energy_totals import fill_missing_cooling
-from scripts.prepare_sector_network import add_cooling, distribute_by_degree_hours
+from scripts.prepare_sector_network import (
+    add_cooling,
+    distribute_by_degree_hours,
+    fill_cooling_from_degree_hours,
+)
 
 NODES = pd.Index(["DE0 0", "IT0 0"])
 
@@ -54,57 +58,43 @@ def test_air_conditioner_eer_decreases_with_temperature():
     assert 2.5 < float(eer[2]) < 4.0
 
 
-def test_fill_missing_cooling():
-    index = pd.MultiIndex.from_tuples(
-        [("IT", 2019), ("ES", 2019), ("CH", 2019)], names=["country", "year"]
-    )
-    df = pd.DataFrame(
-        {
-            "electricity residential": [60.0, 70.0, 20.0],
-            "electricity residential cooling": [3.0, 7.0, np.nan],
-            "total residential cooling": [3.0, 7.0, np.nan],
-            "electricity services": [100.0, 80.0, 30.0],
-            "electricity services cooling": [4.0, 4.0, np.nan],
-            "total services cooling": [4.4, 4.4, np.nan],
-        },
-        index=index,
-    )
-
-    fill_missing_cooling(df)
-
-    share = np.mean([3.0 / 60.0, 7.0 / 70.0])
-    assert df.loc[("CH", 2019), "electricity residential cooling"] == pytest.approx(
-        20.0 * share
-    )
-    assert df.loc[("CH", 2019), "total services cooling"] == pytest.approx(
-        30.0 * np.mean([0.04, 0.05]) * 1.1
-    )
-    assert df.loc[("IT", 2019), "total residential cooling"] == 3.0
-
-
 def test_fill_missing_cooling_carries_last_reported_year():
     index = pd.MultiIndex.from_product(
-        [["IT", "NO"], [2022, 2023]], names=["country", "year"]
+        [["NO", "CH"], [2022, 2023]], names=["country", "year"]
     )
     df = pd.DataFrame(
         {
-            "electricity residential": 10.0,
-            "electricity residential cooling": [1.0, np.nan, 0.05, np.nan],
-            "total residential cooling": [1.0, np.nan, 0.05, np.nan],
-            "electricity services": 10.0,
-            "electricity services cooling": [2.0, np.nan, np.nan, np.nan],
-            "total services cooling": [2.0, np.nan, np.nan, np.nan],
+            "electricity residential cooling": [0.05, np.nan, np.nan, np.nan],
+            "total residential cooling": [0.05, np.nan, np.nan, np.nan],
+            "electricity services cooling": np.nan,
+            "total services cooling": np.nan,
         },
         index=index,
     )
 
     fill_missing_cooling(df)
 
-    # last reported value is kept, not replaced by the average share
     assert df.loc[("NO", 2023), "electricity residential cooling"] == 0.05
-    assert df.loc[("IT", 2023), "electricity services cooling"] == 2.0
-    # countries without any data still get the average share
-    assert df.loc[("NO", 2023), "electricity services cooling"] == pytest.approx(2.0)
+    # countries without any data stay missing
+    assert df.loc["CH"].isna().all().all()
+
+
+def test_fill_cooling_from_degree_hours():
+    nodes = pd.Index(["IT0 0", "CH0 0", "GB0 0"])
+    # no data arrives as zero after population weighting
+    electricity = pd.Series([2.0, 0.0, 0.0], index=nodes)
+    total = pd.Series([2.2, 0.0, 0.0], index=nodes)
+    degree_hours = pd.Series([200.0, 50.0, 0.0], index=nodes)
+
+    electricity, total = fill_cooling_from_degree_hours(
+        electricity, total, degree_hours
+    )
+
+    # CH has a quarter of IT's degree hours, so a quarter of its cooling
+    assert electricity["CH0 0"] == pytest.approx(0.5)
+    assert total["CH0 0"] == pytest.approx(0.55)
+    assert electricity["GB0 0"] == 0.0
+    assert electricity["IT0 0"] == 2.0
 
 
 def test_add_cooling(tmp_path, snapshots):

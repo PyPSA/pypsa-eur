@@ -3938,6 +3938,52 @@ def distribute_by_degree_hours(totals: pd.Series, degree_hours: pd.Series) -> pd
     return national * share
 
 
+def fill_cooling_from_degree_hours(
+    electricity: pd.Series, total: pd.Series, degree_hours: pd.Series
+) -> tuple[pd.Series, pd.Series]:
+    """
+    Estimate cooling demand of nodes without data from their cooling degree
+    hours.
+
+    Nodes without data (zero or missing, e.g. countries outside JRC-IDEES and
+    the Eurostat household balances) get the electricity for space cooling per
+    population-weighted cooling degree hour of the nodes with data, so that
+    cooler countries get less. Total (all fuels) cooling uses the ratio of total to electric cooling
+    of the nodes with data.
+
+    Parameters
+    ----------
+    electricity, total : pd.Series
+        Annual electricity and total final energy for space cooling per node,
+        zero or NaN where no data is available.
+    degree_hours : pd.Series
+        Annual population-weighted cooling degree hours per node.
+
+    Returns
+    -------
+    tuple[pd.Series, pd.Series]
+        Electricity and total final energy for space cooling per node.
+    """
+    known = (electricity > 0) & (total > 0)
+    missing = ~known
+    if not missing.any():
+        return electricity, total
+    degree_hours = degree_hours.reindex(electricity.index).fillna(0.0)
+    if degree_hours[known].sum() > 0 and electricity[known].sum() > 0:
+        intensity = electricity[known].sum() / degree_hours[known].sum()
+        ratio = total[known].sum() / electricity[known].sum()
+    else:
+        logger.warning(
+            "No nodes with space cooling data and cooling degree hours. "
+            f"No cooling demand for {missing.sum()} nodes without data."
+        )
+        intensity = ratio = 0.0
+    filled = intensity * degree_hours[missing]
+    electricity = electricity.where(known, filled)
+    total = total.where(known, ratio * filled)
+    return electricity, total
+
+
 def add_cooling(
     n: pypsa.Network,
     costs: pd.DataFrame,
@@ -3953,10 +3999,11 @@ def add_cooling(
     air conditioners.
 
     Annual useful cooling demand is the final energy for space cooling times
-    the ratio of useful to final energy from JRC-IDEES. It is distributed in
-    time with the hourly cooling degree hour profile of each node. The
-    electricity that historically supplied space cooling is already part of
-    the electricity load; it is distributed with the same profile and
+    the ratio of useful to final energy from JRC-IDEES. Nodes of countries
+    without data are estimated from their cooling degree hours. Demand is
+    distributed in time with the hourly cooling degree hour profile of each
+    node. The electricity that historically supplied space cooling is already
+    part of the electricity load; it is distributed with the same profile and
     subtracted from the electricity load to avoid double counting. Optionally,
     national totals are split across nodes by population times annual cooling
     degree hours instead of by population only.
@@ -4005,13 +4052,17 @@ def add_cooling(
 
         # normalise to an annual profile; nodes without cooling degree hours get none
         degree_hours = cooling_shape[name][nodes]
-        profile = degree_hours.div(degree_hours.sum()).fillna(0.0)
+        annual_degree_hours = degree_hours.sum()
+        profile = degree_hours.div(annual_degree_hours).fillna(0.0)
 
         total = pop_weighted_energy_totals.loc[nodes, f"total {name}"]
         electricity = pop_weighted_energy_totals.loc[nodes, f"electricity {name}"]
+        electricity, total = fill_cooling_from_degree_hours(
+            electricity, total, annual_degree_hours
+        )
         if distribute_by_cooling_degree_hours:
-            total = distribute_by_degree_hours(total, degree_hours.sum())
-            electricity = distribute_by_degree_hours(electricity, degree_hours.sum())
+            total = distribute_by_degree_hours(total, annual_degree_hours)
+            electricity = distribute_by_degree_hours(electricity, annual_degree_hours)
 
         efficiency = nodes.str[:2].map(
             heating_efficiencies[f"total {sector} cooling efficiency"]

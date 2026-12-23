@@ -123,9 +123,10 @@ can be vented so that heat supply never has to be curtailed.
 Space cooling of residential and services buildings is optional and enabled
 with `cooling: enable`. Annual cooling demand per country is the final
 energy for space cooling from JRC-IDEES, updated with the Eurostat household
-balances, times the ratio of useful to final energy. Countries without these
-data use the European average share of space cooling in the electricity
-consumption of each sector. Within a country, the annual demand is split
+balances, times the ratio of useful to final energy. Years after the last
+reported value keep that value. Countries without any data (e.g. Switzerland,
+United Kingdom) get the cooling electricity per cooling degree hour of the
+countries with data, so cooler countries get less. Within a country, the annual demand is split
 across regions by population times annual cooling degree hours, so that
 hotter regions get a larger share (`cooling: distribute_by_degree_hours`).
 The hourly shape follows cooling degree hours `max(0, T - threshold)`,

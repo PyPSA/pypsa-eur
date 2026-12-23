@@ -4,7 +4,7 @@
 """
 Build annual energy demand totals per country, sector and end use from JRC-IDEES and Eurostat data.
 
-For EU27 countries, final energy per sector and end use (residential and services space, water and cooking heat, space cooling, transport modes, agriculture) is read from the JRC-IDEES balances. Other countries are filled from the Eurostat balances of [build_eurostat_balances][] and the Swiss energy balances, with end-use splits averaged over the EU27 countries in the run, or over all EU27 countries if the run has none; Norway's heating fractions use national statistics. Space cooling for countries without JRC-IDEES data is estimated from the average share of space cooling in sectoral electricity consumption of these reference countries. Residential totals are then updated with Eurostat's disaggregated household balances.
+For EU27 countries, final energy per sector and end use (residential and services space, water and cooking heat, space cooling, transport modes, agriculture) is read from the JRC-IDEES balances. Other countries are filled from the Eurostat balances of [build_eurostat_balances][] and the Swiss energy balances, with end-use splits averaged over the EU27 countries in the run, or over all EU27 countries if the run has none; Norway's heating fractions use national statistics. Space cooling keeps the last reported value in later years; countries without any space cooling data are estimated from cooling degree hours in [prepare_sector_network][]. Residential totals are then updated with Eurostat's disaggregated household balances.
 
 Three further outputs are derived: the district heating share per country, with a fallback file for countries without IDEES data; transport data with the number of passenger cars and average fuel efficiency, using the BFS vehicle stock for Switzerland and averages for missing countries; and space and water heating efficiencies per carrier, as well as space cooling efficiencies.
 """
@@ -767,16 +767,12 @@ def build_energy_totals(
 
 def fill_missing_cooling(df: pd.DataFrame) -> pd.DataFrame:
     """
-    Fill missing space cooling demand from the average share of space cooling
-    in the sectoral electricity consumption.
+    Fill missing years of space cooling demand with the last reported value.
 
     Space cooling is reported in JRC-IDEES (EU27) and, for residential, in the
     Eurostat household balances. Years after the last reported value of a
-    country take that value. For countries without any data, the electricity
-    used for space cooling is estimated as the average share of space cooling
-    in the residential or services electricity consumption of the countries
-    with data. Total (all fuels) space cooling is derived with the average
-    ratio of total to electric space cooling.
+    country take that value. Countries without any data stay missing; their
+    demand is estimated from cooling degree hours in ``prepare_sector_network``.
 
     Parameters
     ----------
@@ -788,25 +784,12 @@ def fill_missing_cooling(df: pd.DataFrame) -> pd.DataFrame:
     pd.DataFrame
         Energy totals with filled space cooling columns.
     """
-    for sector in ["residential", "services"]:
-        cooling = [f"electricity {sector} cooling", f"total {sector} cooling"]
-        df[cooling] = df.groupby(level="country")[cooling].ffill()
-
-        electricity = df[f"electricity {sector}"].replace(0, np.nan)
-        electric_cooling = df[f"electricity {sector} cooling"]
-        total_cooling = df[f"total {sector} cooling"]
-
-        share = electric_cooling.div(electricity).mean()
-        ratio = total_cooling.div(electric_cooling.replace(0, np.nan)).mean()
-        logger.debug(
-            f"{sector}: average fraction of electricity for cooling is {share:.3f}"
-        )
-
-        missing = df.index[electric_cooling.isna() | total_cooling.isna()]
-        filled = share * df.loc[missing, f"electricity {sector}"]
-        df.loc[missing, f"electricity {sector} cooling"] = filled
-        df.loc[missing, f"total {sector} cooling"] = ratio * filled
-
+    cooling = [
+        f"{carrier} {sector} cooling"
+        for carrier in ["electricity", "total"]
+        for sector in ["residential", "services"]
+    ]
+    df[cooling] = df.groupby(level="country")[cooling].ffill()
     return df
 
 
