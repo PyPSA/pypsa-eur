@@ -170,7 +170,14 @@ class _OffwindConfig(BaseModel):
         description="Switch to exclude `Natura 2000 <https://en.wikipedia.org/wiki/Natura_2000>`_ natural protection areas. Area is excluded if `true`.",
     )
     ship_threshold: float = Field(
-        400, description="Ship density threshold from which areas are excluded."
+        400,
+        description=(
+            "Ship density threshold from which areas are excluded. "
+            "Warning: the underlying World Bank ship density raster is "
+            "currently corrupted (see #2506), so the default excludes "
+            "areas based on faulty values. Set to 0 to switch the "
+            "exclusion off until the data is fixed or replaced."
+        ),
     )
     max_depth: float | None = Field(
         None,
