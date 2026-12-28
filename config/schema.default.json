@@ -4156,7 +4156,7 @@
             },
             "ship_threshold": {
               "default": 400,
-              "description": "Ship density threshold from which areas are excluded.",
+              "description": "Ship density threshold from which areas are excluded. Warning: the underlying World Bank ship density raster is currently corrupted (see #2506), so the default excludes areas based on faulty values. Set to 0 to switch the exclusion off until the data is fixed or replaced.",
               "type": "number"
             },
             "max_depth": {
@@ -4339,7 +4339,7 @@
             },
             "ship_threshold": {
               "default": 400,
-              "description": "Ship density threshold from which areas are excluded.",
+              "description": "Ship density threshold from which areas are excluded. Warning: the underlying World Bank ship density raster is currently corrupted (see #2506), so the default excludes areas based on faulty values. Set to 0 to switch the exclusion off until the data is fixed or replaced.",
               "type": "number"
             },
             "max_depth": {
@@ -4522,7 +4522,7 @@
             },
             "ship_threshold": {
               "default": 400,
-              "description": "Ship density threshold from which areas are excluded.",
+              "description": "Ship density threshold from which areas are excluded. Warning: the underlying World Bank ship density raster is currently corrupted (see #2506), so the default excludes areas based on faulty values. Set to 0 to switch the exclusion off until the data is fixed or replaced.",
               "type": "number"
             },
             "max_depth": {
@@ -9266,7 +9266,7 @@
         },
         "ship_threshold": {
           "default": 400,
-          "description": "Ship density threshold from which areas are excluded.",
+          "description": "Ship density threshold from which areas are excluded. Warning: the underlying World Bank ship density raster is currently corrupted (see #2506), so the default excludes areas based on faulty values. Set to 0 to switch the exclusion off until the data is fixed or replaced.",
           "type": "number"
         },
         "max_depth": {
@@ -11760,7 +11760,7 @@
             },
             "ship_threshold": {
               "default": 400,
-              "description": "Ship density threshold from which areas are excluded.",
+              "description": "Ship density threshold from which areas are excluded. Warning: the underlying World Bank ship density raster is currently corrupted (see #2506), so the default excludes areas based on faulty values. Set to 0 to switch the exclusion off until the data is fixed or replaced.",
               "type": "number"
             },
             "max_depth": {
@@ -11943,7 +11943,7 @@
             },
             "ship_threshold": {
               "default": 400,
-              "description": "Ship density threshold from which areas are excluded.",
+              "description": "Ship density threshold from which areas are excluded. Warning: the underlying World Bank ship density raster is currently corrupted (see #2506), so the default excludes areas based on faulty values. Set to 0 to switch the exclusion off until the data is fixed or replaced.",
               "type": "number"
             },
             "max_depth": {
@@ -12126,7 +12126,7 @@
             },
             "ship_threshold": {
               "default": 400,
-              "description": "Ship density threshold from which areas are excluded.",
+              "description": "Ship density threshold from which areas are excluded. Warning: the underlying World Bank ship density raster is currently corrupted (see #2506), so the default excludes areas based on faulty values. Set to 0 to switch the exclusion off until the data is fixed or replaced.",
               "type": "number"
             },
             "max_depth": {
