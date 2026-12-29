@@ -5,6 +5,8 @@
 
 <!-- Upcoming Release -->
 <!-- ================= -->
+* Bugfix: With `clustering: mode: administrative`, buses in a smaller part of a region (e.g. Hamburg south of the Elbe) are no longer placed at the coordinates of a neighbouring region in [cluster_network][]. At NUTS1, DE6 and DE9 had the same coordinates, which gave a line of zero length and made `solve_network` fail.
+
 * Doc: Stricter rules for AI-based contributions, see [AI-based Contributions](contributing.md#ai-based-contributions).
 
 * Fix: `cluster_network` and the custom constraints in `solve_network` now also work with linopy 1.0. This covers thermal energy storage, battery chargers, bidirectional links, H2 pipeline and gas boiler retrofitting, and the CO2 limits and budgets of perfect foresight ([#2488](https://github.com/PyPSA/pypsa-eur/pull/2488)).

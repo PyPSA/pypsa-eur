@@ -617,19 +617,10 @@ def update_bus_coordinates(
 
     busmap_df = pd.DataFrame(busmap)
 
-    # Determine admin for each bus via spatial join of bus coordinates
-    # to the administrative polygons
-    buses_gdf = gpd.GeoDataFrame(
-        n.buses[["x", "y"]].copy(),
-        geometry=gpd.points_from_xy(n.buses["x"], n.buses["y"]),
-        crs=geo_crs,
-    )
-
-    # Find nearest admin region for each bus
-    admin_geo = admin_regions.copy()
-    admin_geo["admin_id"] = admin_geo.index
-    joined = gpd.sjoin_nearest(buses_gdf, admin_geo, how="left")
-    busmap_df["admin"] = joined["admin_id"].astype(str).reindex(busmap_df.index)
+    # Take the admin region of each bus from the busmap. A spatial join to the
+    # largest polygons only would assign buses in other parts of a region
+    # (e.g. Hamburg south of the Elbe) to a neighbouring region.
+    busmap_df["admin"] = busmap.astype(str)
 
     busmap_df = pd.merge(
         busmap_df,
